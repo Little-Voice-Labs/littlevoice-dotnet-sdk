@@ -30,7 +30,7 @@ namespace LittleVoice
 
         public Task<AudioPayload> LoadAsync(CancellationToken ct) => _load(ct);
 
-        public static AudioSource FromPath(string path)
+        public static AudioSource FromPath(string path, string? fileName = null)
         {
             if (string.IsNullOrWhiteSpace(path))
             {
@@ -39,8 +39,7 @@ namespace LittleVoice
             return new AudioSource(async ct =>
             {
                 var bytes = await File.ReadAllBytesAsync(path, ct).ConfigureAwait(false);
-                var name = Path.GetFileName(path);
-                return new AudioPayload(bytes, string.IsNullOrEmpty(name) ? DefaultName : name);
+                return new AudioPayload(bytes, Name(string.IsNullOrWhiteSpace(fileName) ? path : fileName));
             });
         }
 

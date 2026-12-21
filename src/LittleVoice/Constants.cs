@@ -4,7 +4,7 @@ namespace LittleVoice
     // value added by a newer server never breaks deserialization: compare against these, and
     // treat anything else as unknown, e.g. `if (word.Result == ReadWordResults.Omission) ...`.
 
-    /// <summary>Values for the <c>mode</c> of <see cref="LittleVoiceClient.ScoreAsync(string, string?, string?, int?, string?, double?, System.Threading.CancellationToken)"/> and <see cref="ScoreResult.Mode"/>.</summary>
+    /// <summary>Values for the <c>mode</c> of <see cref="LittleVoiceClient.ScoreAsync(string, string?, string?, int?, string?, double?, string?, System.Threading.CancellationToken)"/> and <see cref="ScoreResult.Mode"/>.</summary>
     public static class ScoreModes
     {
         /// <summary>The default: the sounds heard, and the sound errors in each word.</summary>

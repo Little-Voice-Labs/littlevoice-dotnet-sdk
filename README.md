@@ -61,8 +61,8 @@ on pronunciation as `possible_misread`.
 ## Audio input
 
 Every audio method has three overloads: a file path, a `Stream` (read to the end, not disposed), or a
-`byte[]`. With a stream or bytes you can pass `fileName:` to name the upload; without it, a path or a
-`FileStream` is named after its file, and anything else is sent as `"audio"`. Only the last part of a name
+`byte[]`. Every overload takes `fileName:` to name the upload; without it, a path or a `FileStream` is
+named after its file, and anything else is sent as `"audio"`. Only the last part of a name
 is sent, never its directories, and you shouldn't put student names or IDs in it. WAV, FLAC, MP3, M4A, OGG
 and WebM are accepted; the server detects the format.
 

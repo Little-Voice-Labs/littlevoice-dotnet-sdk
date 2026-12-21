@@ -125,9 +125,10 @@ namespace LittleVoice
 
         /// <summary><c>POST /v1/phonemes</c>: the IPA heard, with each symbol's timing.</summary>
         /// <param name="path">Path of an audio file (WAV, FLAC, MP3, M4A, OGG or WebM).</param>
+        /// <param name="fileName">Upload file name; default the file's own name. Only its last part is sent.</param>
         /// <param name="cancellationToken">Cancels the call.</param>
-        public Task<PhonemesResult> PhonemesAsync(string path, CancellationToken cancellationToken = default)
-            => LoadAndPostAsync<PhonemesResult>("/v1/phonemes", AudioSource.FromPath(path), NoFields(), cancellationToken);
+        public Task<PhonemesResult> PhonemesAsync(string path, string? fileName = null, CancellationToken cancellationToken = default)
+            => LoadAndPostAsync<PhonemesResult>("/v1/phonemes", AudioSource.FromPath(path, fileName), NoFields(), cancellationToken);
 
         /// <summary><c>POST /v1/phonemes</c>: the IPA heard, with each symbol's timing.</summary>
         /// <param name="audio">Audio stream; read to the end (not disposed).</param>
@@ -152,11 +153,12 @@ namespace LittleVoice
         /// <param name="tolerance">Errors allowed per word before it is marked wrong (0 or more).</param>
         /// <param name="mode"><see cref="ScoreModes.Match"/> (server default) or <see cref="ScoreModes.Gop"/> (adds 0-100 scores per word and sound).</param>
         /// <param name="gopThreshold">gop mode: a word scoring at least this (0 &lt; x &lt;= 100) is correct.</param>
+        /// <param name="fileName">Upload file name; default the file's own name. Only its last part is sent.</param>
         /// <param name="cancellationToken">Cancels the call.</param>
         public Task<ScoreResult> ScoreAsync(string path, string? text = null, string? expectedIpa = null,
-            int? tolerance = null, string? mode = null, double? gopThreshold = null,
+            int? tolerance = null, string? mode = null, double? gopThreshold = null, string? fileName = null,
             CancellationToken cancellationToken = default)
-            => ScoreCoreAsync(() => AudioSource.FromPath(path), text, expectedIpa, tolerance, mode, gopThreshold, cancellationToken);
+            => ScoreCoreAsync(() => AudioSource.FromPath(path, fileName), text, expectedIpa, tolerance, mode, gopThreshold, cancellationToken);
 
         /// <summary><c>POST /v1/score</c>: expected vs heard sounds, per-word results and phone error rate.</summary>
         /// <param name="audio">Audio stream; read to the end (not disposed).</param>
@@ -237,10 +239,11 @@ namespace LittleVoice
         /// <param name="path">Path of an audio file (up to 2 minutes).</param>
         /// <param name="passage">The passage the child read.</param>
         /// <param name="misreadThreshold">Score (0 &lt; x &lt;= 100) below which a correct word is flagged possible_misread.</param>
+        /// <param name="fileName">Upload file name; default the file's own name. Only its last part is sent.</param>
         /// <param name="cancellationToken">Cancels the call.</param>
         public Task<ReadResult> ReadAsync(string path, string passage, double? misreadThreshold = null,
-            CancellationToken cancellationToken = default)
-            => ReadCoreAsync(() => AudioSource.FromPath(path), passage, misreadThreshold, cancellationToken);
+            string? fileName = null, CancellationToken cancellationToken = default)
+            => ReadCoreAsync(() => AudioSource.FromPath(path, fileName), passage, misreadThreshold, cancellationToken);
 
         /// <summary><c>POST /v1/read</c>: a passage reading, with per-word results, accuracy and words correct per minute.</summary>
         /// <param name="audio">Audio stream; read to the end (not disposed).</param>
@@ -285,9 +288,10 @@ namespace LittleVoice
 
         /// <summary><c>POST /v1/transcribe</c>: word transcript from the word model.</summary>
         /// <param name="path">Path of an audio file.</param>
+        /// <param name="fileName">Upload file name; default the file's own name. Only its last part is sent.</param>
         /// <param name="cancellationToken">Cancels the call.</param>
-        public Task<TranscribeResult> TranscribeAsync(string path, CancellationToken cancellationToken = default)
-            => LoadAndPostAsync<TranscribeResult>("/v1/transcribe", AudioSource.FromPath(path), NoFields(), cancellationToken);
+        public Task<TranscribeResult> TranscribeAsync(string path, string? fileName = null, CancellationToken cancellationToken = default)
+            => LoadAndPostAsync<TranscribeResult>("/v1/transcribe", AudioSource.FromPath(path, fileName), NoFields(), cancellationToken);
 
         /// <summary><c>POST /v1/transcribe</c>: word transcript from the word model.</summary>
         /// <param name="audio">Audio stream; read to the end (not disposed).</param>

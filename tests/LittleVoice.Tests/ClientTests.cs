@@ -161,6 +161,33 @@ public class RequestTests
     }
 
     [Fact]
+    public async Task PathOverloadsTakeAFileName()
+    {
+        var dir = Directory.CreateTempSubdirectory("lvtest");
+        try
+        {
+            var path = Path.Combine(dir.FullName, "ship.wav");
+            await File.WriteAllBytesAsync(path, Bodies.Audio);
+            using var t = new TestClient();
+            for (var i = 0; i < 5; i++) t.Handler.RespondJson(200, Bodies.Score);
+
+            await t.Client.PhonemesAsync(path, fileName: "p.wav");
+            await t.Client.ScoreAsync(path, text: "ship", fileName: "/home/me/students/jane/s.wav");
+            await t.Client.ReadAsync(path, "The dog.", fileName: "r.webm");
+            await t.Client.TranscribeAsync(path, fileName: "t.ogg");
+            await t.Client.TranscribeAsync(path, fileName: "  ");
+
+            var names = t.Handler.Requests.Select(r => r.Files["audio"].FileName).ToArray();
+            Assert.Equal(new[] { "p.wav", "s.wav", "r.webm", "t.ogg", "ship.wav" }, names);
+            Assert.All(t.Handler.Requests, r => Assert.Equal(Bodies.Audio, r.Files["audio"].Bytes));
+        }
+        finally
+        {
+            dir.Delete(true);
+        }
+    }
+
+    [Fact]
     public async Task ReadSendsPassageAndDecimalThreshold()
     {
         using var t = new TestClient();
