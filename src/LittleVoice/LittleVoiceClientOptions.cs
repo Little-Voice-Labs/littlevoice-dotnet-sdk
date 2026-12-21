@@ -13,7 +13,8 @@ namespace LittleVoice
 
         /// <summary>
         /// API key, sent as <c>Authorization: Bearer &lt;key&gt;</c>. Defaults to the <c>LITTLEVOICE_API_KEY</c>
-        /// environment variable. With no key, no Authorization header is sent (a local server runs keyless).
+        /// environment variable when null. Surrounding whitespace is trimmed, and a blank key means no key, even if
+        /// the variable is set. With no key, no Authorization header is sent (a local server runs keyless).
         /// </summary>
         public string? ApiKey { get; set; }
 

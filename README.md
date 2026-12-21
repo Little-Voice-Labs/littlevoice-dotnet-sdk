@@ -113,7 +113,7 @@ using var lv = new LittleVoiceClient(new LittleVoiceClientOptions
 
 | Option | Default | Notes |
 |---|---|---|
-| `ApiKey` | env `LITTLEVOICE_API_KEY` | Sent as `Authorization: Bearer <key>`. With no key, no header is sent. |
+| `ApiKey` | env `LITTLEVOICE_API_KEY` | Sent as `Authorization: Bearer <key>`, trimmed. A blank key, or none, sends no header. `client.ApiKey` gives the key in use. |
 | `BaseUrl` | env `LITTLEVOICE_BASE_URL`, else `https://api.littlevoicelabs.com` | Trailing `/` is removed. |
 | `Timeout` | 300 s | Per attempt: long enough for a 3-minute reading plus a GPU cold start. |
 | `MaxRetries` | 2 | Up to 3 attempts in all. |

@@ -38,6 +38,30 @@ public class RequestTests
     }
 
     [Fact]
+    public async Task ApiKeyIsTrimmedAndExposed()
+    {
+        using var t = new TestClient(o => o.ApiKey = "  lv_test_x \n");
+        t.Handler.RespondJson(200, """{"status":"ok","model":{"id":"m","revision":"r"},"littlevoice_version":"1","word_service":"up"}""");
+
+        await t.Client.HealthAsync();
+
+        Assert.Equal("lv_test_x", t.Client.ApiKey);
+        Assert.Equal("Bearer lv_test_x", Assert.Single(t.Handler.Requests).Headers.Authorization?.ToString());
+    }
+
+    [Fact]
+    public async Task BlankApiKeyMeansNoKey()
+    {
+        using var t = new TestClient(o => o.ApiKey = "   ");
+        t.Handler.RespondJson(200, """{"status":"ok","model":{"id":"m","revision":"r"},"littlevoice_version":"1","word_service":"up"}""");
+
+        await t.Client.HealthAsync();
+
+        Assert.Null(t.Client.ApiKey);
+        Assert.Null(Assert.Single(t.Handler.Requests).Headers.Authorization);
+    }
+
+    [Fact]
     public void BaseUrlTrailingSlashIsStripped()
     {
         using var t = new TestClient(o => o.BaseUrl = "http://127.0.0.1:8080///");

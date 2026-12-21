@@ -56,11 +56,8 @@ namespace LittleVoice
                 throw new ArgumentOutOfRangeException(nameof(options), "MaxRetries must be 0 or more.");
             }
 
-            var key = options.ApiKey;
-            if (string.IsNullOrWhiteSpace(key))
-            {
-                key = Environment.GetEnvironmentVariable("LITTLEVOICE_API_KEY");
-            }
+            // A key you set wins, even a blank one (which means no key); null falls back to the environment.
+            var key = options.ApiKey ?? Environment.GetEnvironmentVariable("LITTLEVOICE_API_KEY");
             _apiKey = string.IsNullOrWhiteSpace(key) ? null : key!.Trim();
 
             var baseUrl = options.BaseUrl;
@@ -94,6 +91,13 @@ namespace LittleVoice
 
         /// <summary>The API address requests go to (no trailing slash).</summary>
         public string BaseUrl { get; }
+
+        /// <summary>
+        /// The API key this client sends (<see cref="LittleVoiceClientOptions.ApiKey"/>, else the
+        /// <c>LITTLEVOICE_API_KEY</c> environment variable), trimmed; <c>null</c> when it sends none.
+        /// Keep it out of logs.
+        /// </summary>
+        public string? ApiKey => _apiKey;
 
         // ---- health / g2p ------------------------------------------------------------------
 
