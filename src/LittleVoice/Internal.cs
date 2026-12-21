@@ -75,7 +75,7 @@ namespace LittleVoice
         /// <summary>Maps a non-2xx response to the matching <see cref="ApiException"/> subclass.</summary>
         public static ApiException FromResponse(int status, string body, TimeSpan? retryAfter)
         {
-            string code = "http_error";
+            string code = ErrorCodes.HttpError;
             string message;
             string? docsUrl = null, buyUrl = null;
             Usage? usage = null;
@@ -83,7 +83,7 @@ namespace LittleVoice
             if (LittleVoiceClient.TryParseObject(body, out var root)
                 && root.TryGetProperty("error", out var error) && error.ValueKind == JsonValueKind.Object)
             {
-                code = String(error, "code") ?? "http_error";
+                code = String(error, "code") ?? ErrorCodes.HttpError;
                 message = String(error, "message") ?? $"HTTP {status}";
                 docsUrl = String(error, "docs_url");
                 buyUrl = String(error, "buy_url");

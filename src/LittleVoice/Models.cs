@@ -139,7 +139,7 @@ namespace LittleVoice
     /// <summary>Result of <see cref="LittleVoiceClient.HealthAsync"/> (returned for 200 and 503).</summary>
     public sealed class HealthResult : LittleVoiceResult
     {
-        /// <summary><c>ok</c>, <c>loading</c> or <c>error</c>.</summary>
+        /// <summary><c>ok</c>, <c>loading</c> or <c>error</c>: see <see cref="HealthStatuses"/>.</summary>
         public string Status { get; init; } = "";
 
         /// <summary>Why the model isn't ready, when it isn't.</summary>
@@ -154,7 +154,7 @@ namespace LittleVoice
         /// <summary>Server version.</summary>
         public string LittlevoiceVersion { get; init; } = "";
 
-        /// <summary><c>up</c>, <c>down</c> or <c>configured</c>.</summary>
+        /// <summary><c>up</c>, <c>down</c> or <c>configured</c>: see <see cref="WordServiceStatuses"/>.</summary>
         public string WordService { get; init; } = "";
 
         /// <summary>The word model, when known.</summary>
@@ -208,7 +208,7 @@ namespace LittleVoice
     /// <summary>One sound-level error in a scored word.</summary>
     public sealed class PhoneError
     {
-        /// <summary><c>substitution</c>, <c>deletion</c> or <c>insertion</c>.</summary>
+        /// <summary><c>substitution</c>, <c>deletion</c> or <c>insertion</c>: see <see cref="PhoneErrorTypes"/>.</summary>
         public string Type { get; init; } = "";
 
         /// <summary>The expected sound.</summary>
@@ -271,7 +271,7 @@ namespace LittleVoice
     /// <summary>One step of the expected-vs-heard alignment.</summary>
     public sealed class AlignmentOp
     {
-        /// <summary><c>match</c>, <c>substitution</c>, <c>deletion</c> or <c>insertion</c>.</summary>
+        /// <summary><c>match</c>, <c>substitution</c>, <c>deletion</c> or <c>insertion</c>: see <see cref="AlignmentOpTypes"/>.</summary>
         public string Type { get; init; } = "";
 
         /// <summary>The expected sound.</summary>
@@ -318,7 +318,7 @@ namespace LittleVoice
         /// <summary>Server version.</summary>
         public string LittlevoiceVersion { get; init; } = "";
 
-        /// <summary><c>match</c> or <c>gop</c>.</summary>
+        /// <summary><c>match</c> or <c>gop</c>: see <see cref="ScoreModes"/>.</summary>
         public string Mode { get; init; } = "";
 
         /// <summary>gop mode: the threshold used.</summary>
@@ -420,7 +420,7 @@ namespace LittleVoice
 
         /// <summary>
         /// <c>correct</c>, <c>substitution</c>, <c>omission</c>, <c>self_correction</c>, <c>not_reached</c>
-        /// or <c>possible_misread</c>.
+        /// or <c>possible_misread</c>: see <see cref="ReadWordResults"/>.
         /// </summary>
         public string Result { get; init; } = "";
 
@@ -461,7 +461,7 @@ namespace LittleVoice
         /// <summary>What was said.</summary>
         public string Said { get; init; } = "";
 
-        /// <summary><c>insertion</c> or <c>repetition</c>.</summary>
+        /// <summary><c>insertion</c> or <c>repetition</c>: see <see cref="InsertionTypes"/>.</summary>
         public string Type { get; init; } = "";
 
         /// <summary>Start, seconds.</summary>
@@ -507,7 +507,7 @@ namespace LittleVoice
         /// <summary>Words said that aren't in the passage.</summary>
         public IReadOnlyList<Insertion> Insertions { get; init; } = Array.Empty<Insertion>();
 
-        /// <summary>Flags such as <c>noisy_audio</c>.</summary>
+        /// <summary>Flags such as <c>noisy_audio</c>: see <see cref="ReadFlags"/>.</summary>
         public IReadOnlyList<string> Flags { get; init; } = Array.Empty<string>();
 
         /// <summary>Notes to show with the scores.</summary>

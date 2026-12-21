@@ -59,7 +59,7 @@ namespace LittleVoice
         /// <summary>HTTP status code.</summary>
         public int StatusCode { get; }
 
-        /// <summary>Machine-readable error code, e.g. <c>rate_limited</c>; <c>http_error</c> when the body had none.</summary>
+        /// <summary>Machine-readable error code, e.g. <c>rate_limited</c>; <c>http_error</c> when the body had none. See <see cref="ErrorCodes"/>.</summary>
         public string Code { get; }
 
         /// <summary>Link to documentation about this error, when the server sent one.</summary>

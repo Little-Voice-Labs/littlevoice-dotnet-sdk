@@ -150,7 +150,7 @@ try
 {
     var result = await lv.ScoreAsync("ship.wav", text: "ship");
 }
-catch (RateLimitException e) when (e.Code == "daily_passage_limit")
+catch (RateLimitException e) when (e.Code == ErrorCodes.DailyPassageLimit)
 {
     Console.WriteLine("Daily passage limit reached; try again tomorrow.");
 }
@@ -166,6 +166,30 @@ catch (ApiConnectionException e)
 {
     Console.WriteLine($"Could not reach Little Voice: {e.Message}");
 }
+```
+
+## Named values
+
+Fields with a fixed set of values are plain strings, so a value a newer server adds never breaks
+parsing. Compare them with these constants (and treat anything else as unknown):
+
+| Class | Values of |
+|---|---|
+| `ScoreModes` | the `mode` you pass to `ScoreAsync`, and `ScoreResult.Mode` |
+| `ReadWordResults` | `ReadWord.Result`: `Correct`, `Substitution`, `Omission`, `SelfCorrection`, `NotReached`, `PossibleMisread` |
+| `InsertionTypes` | `Insertion.Type`: `Insertion`, `Repetition` |
+| `ReadFlags` | `ReadResult.Flags`, e.g. `NoisyAudio`, `PossibleMisread`, `NoTiming` |
+| `PhoneErrorTypes` | `PhoneError.Type`: `Substitution`, `Deletion`, `Insertion` |
+| `AlignmentOpTypes` | `AlignmentOp.Type`: `Match` plus the three above |
+| `HealthStatuses`, `WordServiceStatuses` | `HealthResult.Status` and `HealthResult.WordService` |
+| `ErrorCodes` | `ApiException.Code`, e.g. `NoSpeech`, `AudioTooLong`, `WordServiceUnavailable` |
+
+```csharp
+var reading = await lv.ReadAsync("reading.webm", passage: "The horse ran to the barn.");
+foreach (var word in reading.Words.Where(w => w.Result != ReadWordResults.Correct))
+    Console.WriteLine($"{word.Word}: {word.Result}");
+if (reading.Flags.Contains(ReadFlags.NoisyAudio))
+    Console.WriteLine("The recording was noisy: check the result by ear.");
 ```
 
 ## Local server

@@ -150,7 +150,7 @@ namespace LittleVoice
         /// <param name="text">Words the child was meant to say. Give this or <paramref name="expectedIpa"/>.</param>
         /// <param name="expectedIpa">Expected IPA; overrides the text lookup.</param>
         /// <param name="tolerance">Errors allowed per word before it is marked wrong (0 or more).</param>
-        /// <param name="mode"><c>match</c> (server default) or <c>gop</c> (adds 0-100 scores per word and sound).</param>
+        /// <param name="mode"><see cref="ScoreModes.Match"/> (server default) or <see cref="ScoreModes.Gop"/> (adds 0-100 scores per word and sound).</param>
         /// <param name="gopThreshold">gop mode: a word scoring at least this (0 &lt; x &lt;= 100) is correct.</param>
         /// <param name="cancellationToken">Cancels the call.</param>
         public Task<ScoreResult> ScoreAsync(string path, string? text = null, string? expectedIpa = null,
@@ -163,7 +163,7 @@ namespace LittleVoice
         /// <param name="text">Words the child was meant to say. Give this or <paramref name="expectedIpa"/>.</param>
         /// <param name="expectedIpa">Expected IPA; overrides the text lookup.</param>
         /// <param name="tolerance">Errors allowed per word before it is marked wrong (0 or more).</param>
-        /// <param name="mode"><c>match</c> (server default) or <c>gop</c>.</param>
+        /// <param name="mode"><see cref="ScoreModes.Match"/> (server default) or <see cref="ScoreModes.Gop"/>.</param>
         /// <param name="gopThreshold">gop mode: a word scoring at least this (0 &lt; x &lt;= 100) is correct.</param>
         /// <param name="fileName">Upload file name; default "audio".</param>
         /// <param name="cancellationToken">Cancels the call.</param>
@@ -177,7 +177,7 @@ namespace LittleVoice
         /// <param name="text">Words the child was meant to say. Give this or <paramref name="expectedIpa"/>.</param>
         /// <param name="expectedIpa">Expected IPA; overrides the text lookup.</param>
         /// <param name="tolerance">Errors allowed per word before it is marked wrong (0 or more).</param>
-        /// <param name="mode"><c>match</c> (server default) or <c>gop</c>.</param>
+        /// <param name="mode"><see cref="ScoreModes.Match"/> (server default) or <see cref="ScoreModes.Gop"/>.</param>
         /// <param name="gopThreshold">gop mode: a word scoring at least this (0 &lt; x &lt;= 100) is correct.</param>
         /// <param name="fileName">Upload file name; default "audio".</param>
         /// <param name="cancellationToken">Cancels the call.</param>
@@ -432,7 +432,7 @@ namespace LittleVoice
         internal static bool IsRetryable(int status, string code) => status switch
         {
             408 or 502 or 503 or 504 => true,
-            429 => code is "rate_limited" or "too_many_concurrent",
+            429 => code is ErrorCodes.RateLimited or ErrorCodes.TooManyConcurrent,
             _ => false,
         };
 
