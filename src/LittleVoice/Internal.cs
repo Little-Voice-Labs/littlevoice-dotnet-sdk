@@ -54,7 +54,9 @@ namespace LittleVoice
             {
                 using var buffer = new MemoryStream();
                 await audio.CopyToAsync(buffer, ct).ConfigureAwait(false);
-                return new AudioPayload(buffer.ToArray(), Name(fileName));
+                // A FileStream is named after its file unless the caller gave a name.
+                var own = audio is FileStream file ? file.Name : null;
+                return new AudioPayload(buffer.ToArray(), Name(string.IsNullOrWhiteSpace(fileName) ? own : fileName));
             });
         }
 
@@ -67,7 +69,20 @@ namespace LittleVoice
             return new AudioSource(_ => Task.FromResult(new AudioPayload(audio, Name(fileName))));
         }
 
-        private static string Name(string? fileName) => string.IsNullOrWhiteSpace(fileName) ? DefaultName : fileName!;
+        /// <summary>
+        /// The name sent with the upload: only the last part of a path, so no directory names leave
+        /// the machine; "audio" when there is none.
+        /// </summary>
+        internal static string Name(string? fileName)
+        {
+            if (string.IsNullOrWhiteSpace(fileName))
+            {
+                return DefaultName;
+            }
+            var parts = fileName.Split('/', '\\');
+            var last = parts[parts.Length - 1].Trim();
+            return last.Length == 0 ? DefaultName : last;
+        }
     }
 
     internal static class Errors

@@ -82,6 +82,61 @@ public class RequestTests
         Assert.Equal("ship.wav", second.Files["audio"].FileName);
     }
 
+    [Theory]
+    [InlineData("/home/me/students/jane/clip.wav", "clip.wav")]
+    [InlineData("C:\\Users\\me\\clip.wav", "clip.wav")]
+    [InlineData("clip.wav", "clip.wav")]
+    [InlineData("  ", "audio")]
+    [InlineData("/tmp/dir/", "audio")]
+    [InlineData(null, "audio")]
+    public void UploadNameIsTheLastPartOfThePath(string? given, string sent)
+    {
+        Assert.Equal(sent, AudioSource.Name(given));
+    }
+
+    [Fact]
+    public async Task FileNameNeverSendsDirectories()
+    {
+        using var t = new TestClient();
+        t.Handler.RespondJson(200, Bodies.Score).RespondJson(200, Bodies.Score);
+
+        await t.Client.ScoreAsync(Bodies.Audio, text: "ship", fileName: "/home/me/students/jane/clip.wav");
+        await t.Client.ScoreAsync(new MemoryStream(Bodies.Audio), text: "ship", fileName: "C:\\rec\\take1.webm");
+
+        Assert.Equal("clip.wav", t.Handler.Requests[0].Files["audio"].FileName);
+        Assert.Equal("take1.webm", t.Handler.Requests[1].Files["audio"].FileName);
+    }
+
+    [Fact]
+    public async Task FileStreamIsNamedAfterItsFileUnlessAFileNameIsGiven()
+    {
+        var dir = Directory.CreateTempSubdirectory("lvtest");
+        try
+        {
+            var path = Path.Combine(dir.FullName, "reading.webm");
+            await File.WriteAllBytesAsync(path, Bodies.Audio);
+            using var t = new TestClient();
+            t.Handler.RespondJson(200, Bodies.Score).RespondJson(200, Bodies.Score);
+
+            await using (var stream = File.OpenRead(path))
+            {
+                await t.Client.ScoreAsync(stream, text: "ship");
+            }
+            await using (var stream = File.OpenRead(path))
+            {
+                await t.Client.ScoreAsync(stream, text: "ship", fileName: "renamed.webm");
+            }
+
+            Assert.Equal("reading.webm", t.Handler.Requests[0].Files["audio"].FileName);
+            Assert.Equal(Bodies.Audio, t.Handler.Requests[0].Files["audio"].Bytes);
+            Assert.Equal("renamed.webm", t.Handler.Requests[1].Files["audio"].FileName);
+        }
+        finally
+        {
+            dir.Delete(true);
+        }
+    }
+
     [Fact]
     public async Task PathOverloadUsesTheFileName()
     {
