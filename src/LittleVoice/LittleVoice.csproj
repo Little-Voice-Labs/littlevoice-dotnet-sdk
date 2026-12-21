@@ -1,0 +1,30 @@
+<Project Sdk="Microsoft.NET.Sdk">
+
+  <PropertyGroup>
+    <TargetFramework>net8.0</TargetFramework>
+    <Nullable>enable</Nullable>
+    <ImplicitUsings>disable</ImplicitUsings>
+    <LangVersion>latest</LangVersion>
+    <RootNamespace>LittleVoice</RootNamespace>
+    <AssemblyName>LittleVoice</AssemblyName>
+    <GenerateDocumentationFile>true</GenerateDocumentationFile>
+    <TreatWarningsAsErrors>true</TreatWarningsAsErrors>
+
+    <PackageId>LittleVoice</PackageId>
+    <Version>0.1.0</Version>
+    <Authors>Little Voice Labs</Authors>
+    <Description>.NET client for the Little Voice API: phoneme recognition, pronunciation scoring and passage reading for children's speech.</Description>
+    <PackageTags>speech;children;pronunciation;phonemes;reading;littlevoice</PackageTags>
+    <PackageProjectUrl>https://littlevoicelabs.com</PackageProjectUrl>
+    <PackageReadmeFile>README.md</PackageReadmeFile>
+  </PropertyGroup>
+
+  <ItemGroup>
+    <None Include="..\..\README.md" Pack="true" PackagePath="\" />
+  </ItemGroup>
+
+  <ItemGroup>
+    <InternalsVisibleTo Include="LittleVoice.Tests" />
+  </ItemGroup>
+
+</Project>

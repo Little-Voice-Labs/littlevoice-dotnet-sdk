@@ -1,0 +1,200 @@
+# Little Voice .NET SDK
+
+The official .NET client for the [Little Voice](https://littlevoicelabs.com) API, which scores children's
+speech: the sounds a child said, how each word was pronounced, and how a passage was read.
+
+- Targets .NET 8. Its only dependency is the .NET base library (`HttpClient`, `System.Text.Json`).
+- Async throughout. Every method takes a `CancellationToken`.
+- Retries rate limits and transient failures for you. Failed calls are never billed.
+
+> Scores support a teacher's judgment; they are not a diagnosis or placement decision.
+> Keep this sentence in any UI that shows the scores.
+
+## Install
+
+```sh
+dotnet add package LittleVoice
+```
+
+## Quickstart: score a word
+
+```csharp
+using LittleVoice;
+
+using var lv = new LittleVoiceClient(Environment.GetEnvironmentVariable("LITTLEVOICE_API_KEY"));
+
+var result = await lv.ScoreAsync("ship.wav", text: "ship", mode: "gop");
+
+Console.WriteLine($"{result.ExpectedIpa} -> {result.HeardIpa}  (phone error rate {result.PhoneErrorRate})");
+foreach (var word in result.Words)
+{
+    Console.WriteLine($"{word.Word}: correct={word.Correct} score={word.Score}");
+    foreach (var phone in word.PhoneScores)          // gop mode only
+    {
+        Console.WriteLine($"  {phone.Phone} {phone.Score}");
+    }
+}
+```
+
+`mode` is `"match"` (the default: counts sound errors per word against `tolerance`) or `"gop"` (also gives
+each word and each expected sound a 0-100 goodness-of-pronunciation score; a word is correct when its score
+is at least `gopThreshold`, default 50). Give `text` or `expectedIpa` (IPA overrides the text lookup); the
+SDK throws `ArgumentException` before sending anything if you give neither.
+
+## Read a passage
+
+```csharp
+var reading = await lv.ReadAsync("reading.webm", passage: "The horse ran to the barn.");
+
+Console.WriteLine(reading.WordsCorrectPerMinute);
+Console.WriteLine($"{reading.CorrectWords}/{reading.PassageWords} correct, accuracy {reading.Accuracy}");
+foreach (var word in reading.Words)
+{
+    // correct, substitution, omission, self_correction, not_reached or possible_misread
+    Console.WriteLine($"{word.Word}: {word.Result} {word.Said}");
+}
+```
+
+Up to 2 minutes of audio. `misreadThreshold` (0-100) flags words the word model accepted but that scored low
+on pronunciation as `possible_misread`.
+
+## Audio input
+
+Every audio method has three overloads: a file path, a `Stream` (read to the end, not disposed), or a
+`byte[]`. With a stream or bytes you can pass `fileName:` (default `"audio"`). WAV, FLAC, MP3, M4A, OGG and
+WebM are accepted; the server detects the format.
+
+```csharp
+await lv.ScoreAsync("ship.wav", text: "ship");
+await lv.ScoreAsync(stream, text: "ship", fileName: "ship.wav");
+await lv.ScoreAsync(bytes, text: "ship");
+```
+
+## Other methods
+
+| Method | Endpoint | Returns |
+|---|---|---|
+| `PhonemesAsync(audio)` | `POST /v1/phonemes` | `PhonemesResult`: heard IPA, each symbol with start/end times |
+| `ScoreAsync(audio, text:, expectedIpa:, tolerance:, mode:, gopThreshold:)` | `POST /v1/score` | `ScoreResult` |
+| `ReadAsync(audio, passage, misreadThreshold:)` | `POST /v1/read` | `ReadResult` |
+| `TranscribeAsync(audio)` | `POST /v1/transcribe` | `TranscribeResult`: word transcript and chunks |
+| `G2PAsync(text)` | `GET /v1/g2p` | `G2PResult`: the expected IPA the scorer compares against |
+| `HealthAsync()` | `GET /healthz` | `HealthResult`; returned for 200 and for 503 (`Status` is `loading` or `error`) |
+
+```csharp
+var heard = await lv.PhonemesAsync("ship.wav");
+Console.WriteLine(heard.HeardIpa);
+
+var ipa = await lv.G2PAsync("ship red");
+Console.WriteLine(ipa.ExpectedIpa);
+
+var health = await lv.HealthAsync();
+Console.WriteLine($"{health.Status}, word service {health.WordService}");
+```
+
+Every result has a `Raw` property (`JsonElement`) with the whole response, including fields newer than this
+SDK. Keyed calls also return `Usage`: tier, this call's billed seconds and cost, `MinutesUsed`, and
+`MinutesRemaining` (`null` with `MinutesUnlimited == true` on Custom plans).
+
+## Configuration
+
+```csharp
+using var lv = new LittleVoiceClient(new LittleVoiceClientOptions
+{
+    ApiKey = "lv_live_...",
+    BaseUrl = "https://api.littlevoicelabs.com",
+    Timeout = TimeSpan.FromSeconds(300),
+    MaxRetries = 2,
+    HttpClient = httpClientFromFactory,   // optional
+});
+```
+
+| Option | Default | Notes |
+|---|---|---|
+| `ApiKey` | env `LITTLEVOICE_API_KEY` | Sent as `Authorization: Bearer <key>`. With no key, no header is sent. |
+| `BaseUrl` | env `LITTLEVOICE_BASE_URL`, else `https://api.littlevoicelabs.com` | Trailing `/` is removed. |
+| `Timeout` | 300 s | Per attempt: long enough for a 3-minute reading plus a GPU cold start. |
+| `MaxRetries` | 2 | Up to 3 attempts in all. |
+| `HttpClient` | created and owned by the client | Pass one from `IHttpClientFactory`; the SDK won't dispose it. Its own `Timeout` also applies. |
+
+`LittleVoiceClient` is thread-safe; create one and reuse it. Disposing it disposes the `HttpClient` only if
+the SDK created it.
+
+## Errors and retries
+
+Everything the SDK throws (apart from argument errors) derives from `LittleVoiceException`:
+
+```
+LittleVoiceException
+├── ApiConnectionException          no HTTP response (DNS, refused, reset)
+│   └── ApiTimeoutException         an attempt took longer than Timeout
+└── ApiException                    non-2xx: StatusCode, Code, Message, DocsUrl, BuyUrl, RetryAfter, Usage, Body
+    ├── AuthenticationException     401 invalid or missing key
+    ├── InsufficientMinutesException 402 balance too low; see BuyUrl
+    ├── PermissionDeniedException   403 e.g. account suspended
+    └── RateLimitException          429; Code says which limit
+```
+
+**429 and 402 are different.** A 429 means *slow down*: `rate_limited` (requests per minute) and
+`too_many_concurrent` are retried automatically, honouring `Retry-After` (up to 60 s). A 429 with
+`daily_passage_limit` is not retried: the count resets at midnight UTC. A 402 means *out of minutes*: it is
+never retried; send the account holder to `BuyUrl`.
+
+The SDK also retries connection errors, timeouts and HTTP 408, 502, 503 and 504, waiting
+`min(0.5 × 2^attempt, 8)` seconds with ±25% jitter unless the server sent `Retry-After`. Other 4xx and
+500 are not retried. Failed calls are never billed, so retries are safe. Audio is buffered once and re-sent on
+each attempt.
+
+```csharp
+try
+{
+    var result = await lv.ScoreAsync("ship.wav", text: "ship");
+}
+catch (RateLimitException e) when (e.Code == "daily_passage_limit")
+{
+    Console.WriteLine("Daily passage limit reached; try again tomorrow.");
+}
+catch (InsufficientMinutesException e)
+{
+    Console.WriteLine($"Out of minutes. Buy more at {e.BuyUrl}");
+}
+catch (ApiException e)
+{
+    Console.WriteLine($"{e.StatusCode} {e.Code}: {e.Message} ({e.DocsUrl})");
+}
+catch (ApiConnectionException e)
+{
+    Console.WriteLine($"Could not reach Little Voice: {e.Message}");
+}
+```
+
+## Local server
+
+A Little Voice server running locally needs no key:
+
+```csharp
+using var lv = new LittleVoiceClient(new LittleVoiceClientOptions { BaseUrl = "http://127.0.0.1:8080" });
+```
+
+or set `LITTLEVOICE_BASE_URL=http://127.0.0.1:8080` and leave `LITTLEVOICE_API_KEY` unset.
+
+## Example
+
+[`examples/Quickstart`](examples/Quickstart/Program.cs) scores a clip from the command line:
+
+```sh
+export LITTLEVOICE_API_KEY=lv_live_...
+dotnet run --project examples/Quickstart -- ship.wav "ship"
+```
+
+## Development
+
+```sh
+dotnet build
+dotnet test
+dotnet pack src/LittleVoice -c Release -o out
+```
+
+The unit tests use a fake `HttpMessageHandler` and never touch the network. Live smoke tests run only when
+`LITTLEVOICE_LIVE_BASE_URL` is set (clip paths can be overridden with `LITTLEVOICE_LIVE_CLIP`); the read and
+transcribe live tests also need `LITTLEVOICE_LIVE_READ=1` (clip: `LITTLEVOICE_LIVE_READ_CLIP`).
