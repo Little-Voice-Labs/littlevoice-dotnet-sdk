@@ -83,9 +83,9 @@ into `Words`.
 
 - `prompt` (optional, at most 2000 characters) is the question asked. It comes back as `Prompt` and is
   never used for transcription.
-- `keyTerms` (optional, at most 50, each at most 6 words or 60 characters) go up as one form field per
-  term. Matching ignores case and simple word endings ("add" matches "added"); a multi-word term must be
-  said in order. The server splits a term at commas, so give `"tens"` and `"ones"` separately.
+- `keyTerms` (optional, at most 50, each at most 6 words or 60 characters) go up as one form field holding
+  a JSON list, so a term may contain a comma. Matching ignores case and simple word endings ("add" matches
+  "added"); a multi-word term must be said in order.
 - `pauseThresholdMs` (200-5000, server default 700) is the shortest silence counted as a pause.
 - `countLikeAsFiller` (server default `false`) counts "like" as a filler.
 

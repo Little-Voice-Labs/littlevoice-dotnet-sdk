@@ -91,9 +91,7 @@ public class ExplainTests
             Assert.Equal(new KeyValuePair<string, string>[]
             {
                 new("prompt", "How did you solve 23 + 18?"),
-                new("key_terms", "tens"),
-                new("key_terms", "regroup"),
-                new("key_terms", "because"),
+                new("key_terms", "[\"tens\",\"regroup\",\"because\"]"),
             }, req.FieldList);
             Assert.Equal(3, explanation.KeyTerms.Count);
         }
@@ -117,8 +115,7 @@ public class ExplainTests
         Assert.Equal(new KeyValuePair<string, string>[]
         {
             new("prompt", "Why?"),
-            new("key_terms", "add"),
-            new("key_terms", "place value"),
+            new("key_terms", "[\"add\",\"place value\"]"),
             new("pause_threshold_ms", "1200"),
             new("count_like_as_filler", "true"),
         }, req.FieldList);
@@ -179,8 +176,7 @@ public class ExplainTests
         Assert.Equal(2, t.Handler.Requests.Count);
         Assert.All(t.Handler.Requests, r => Assert.Equal(new KeyValuePair<string, string>[]
         {
-            new("key_terms", "Twenty Three"),
-            new("key_terms", "tens, ones"),
+            new("key_terms", "[\"Twenty Three\",\"tens, ones\"]"),
         }, r.FieldList));
     }
 

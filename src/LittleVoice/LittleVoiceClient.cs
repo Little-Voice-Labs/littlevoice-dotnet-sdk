@@ -298,7 +298,7 @@ namespace LittleVoice
         /// <param name="prompt">The question the child was asked (at most 2000 characters). Returned as
         /// <see cref="ExplainResult.Prompt"/>; never used for transcription.</param>
         /// <param name="keyTerms">Words or short phrases to look for (at most 50, each at most 6 words / 60
-        /// characters). Sent as one form field per term; the server also splits a term at commas.</param>
+        /// characters). Sent as one form field holding a JSON list, so a term may contain a comma.</param>
         /// <param name="pauseThresholdMs">Shortest silence counted as a pause, 200-5000 ms (server default 700).</param>
         /// <param name="countLikeAsFiller">Count "like" as a filler (server default false).</param>
         /// <param name="fileName">Upload file name; default the file's own name. Only its last part is sent.</param>
@@ -316,7 +316,7 @@ namespace LittleVoice
         /// <param name="prompt">The question the child was asked (at most 2000 characters). Returned as
         /// <see cref="ExplainResult.Prompt"/>; never used for transcription.</param>
         /// <param name="keyTerms">Words or short phrases to look for (at most 50, each at most 6 words / 60
-        /// characters). Sent as one form field per term; the server also splits a term at commas.</param>
+        /// characters). Sent as one form field holding a JSON list, so a term may contain a comma.</param>
         /// <param name="pauseThresholdMs">Shortest silence counted as a pause, 200-5000 ms (server default 700).</param>
         /// <param name="countLikeAsFiller">Count "like" as a filler (server default false).</param>
         /// <param name="fileName">Upload file name; default "audio".</param>
@@ -334,7 +334,7 @@ namespace LittleVoice
         /// <param name="prompt">The question the child was asked (at most 2000 characters). Returned as
         /// <see cref="ExplainResult.Prompt"/>; never used for transcription.</param>
         /// <param name="keyTerms">Words or short phrases to look for (at most 50, each at most 6 words / 60
-        /// characters). Sent as one form field per term; the server also splits a term at commas.</param>
+        /// characters). Sent as one form field holding a JSON list, so a term may contain a comma.</param>
         /// <param name="pauseThresholdMs">Shortest silence counted as a pause, 200-5000 ms (server default 700).</param>
         /// <param name="countLikeAsFiller">Count "like" as a filler (server default false).</param>
         /// <param name="fileName">Upload file name; default "audio".</param>
@@ -371,9 +371,10 @@ namespace LittleVoice
             {
                 fields.Add(new("prompt", prompt));
             }
-            foreach (var term in terms)
+            if (terms.Count > 0)
             {
-                fields.Add(new("key_terms", term));
+                // One field holding a JSON list: the server never splits it, so a term may contain a comma.
+                fields.Add(new("key_terms", JsonSerializer.Serialize(terms)));
             }
             if (pauseThresholdMs is int pt)
             {
