@@ -1,7 +1,8 @@
 # Little Voice .NET SDK
 
 The official .NET client for the [Little Voice](https://littlevoicelabs.com) API, which scores children's
-speech: the sounds a child said, how each word was pronounced, and how a passage was read.
+speech: the sounds a child said, how each word was pronounced, how a passage was read, and how a child
+explained their thinking.
 
 - Targets .NET 8. Its only dependency is the .NET base library (`HttpClient`, `System.Text.Json`).
 - Async throughout. Every method takes a `CancellationToken`.
@@ -58,6 +59,39 @@ foreach (var word in reading.Words)
 Up to 2 minutes of audio. `misreadThreshold` (0-100) flags words the word model accepted but that scored low
 on pronunciation as `possible_misread`.
 
+## Explain your thinking (oral reasoning)
+
+```csharp
+var explanation = await lv.ExplainAsync("explanation.webm",
+    prompt: "How did you solve 23 + 18?",
+    keyTerms: new[] { "tens", "regroup", "because" });
+
+Console.WriteLine(explanation.Transcript);
+foreach (var term in explanation.KeyTerms)
+{
+    Console.WriteLine($"{term.Term}: said {term.Count} time(s)");
+}
+Console.WriteLine($"{explanation.Timing.WordsPerMinute} words/min, {explanation.Timing.Pauses.Count} pauses, " +
+                  $"{explanation.Fillers.Count} fillers, {explanation.SelfCorrections.Count} self-corrections");
+```
+
+A child explaining their thinking, up to 2 minutes. Returns their exact words (`Words`: each with `Start`,
+`End` and `Confidence`, which can be `null`, and `Filler`, `FillerBefore` and `TimingEstimated`), `Timing`
+(speaking rate and every pause), `Fillers`, `SelfCorrections` (`repeat` or `restart`), `KeyTerms` (whether
+and when each term was said), `LowConfidenceWords` and `Flags`. Indexes such as `Pause.AfterWord` point
+into `Words`.
+
+- `prompt` (optional, at most 2000 characters) is the question asked. It comes back as `Prompt` and is
+  never used for transcription.
+- `keyTerms` (optional, at most 50, each at most 6 words or 60 characters) go up as one form field per
+  term. Matching ignores case and simple word endings ("add" matches "added"); a multi-word term must be
+  said in order. The server splits a term at commas, so give `"tens"` and `"ones"` separately.
+- `pauseThresholdMs` (200-5000, server default 700) is the shortest silence counted as a pause.
+- `countLikeAsFiller` (server default `false`) counts "like" as a filler.
+
+These are features, not scores: they describe how the child spoke and which terms they used, not whether
+the explanation is right.
+
 ## Audio input
 
 Every audio method has three overloads: a file path, a `Stream` (read to the end, not disposed), or a
@@ -79,6 +113,7 @@ await lv.ScoreAsync(bytes, text: "ship");
 | `PhonemesAsync(audio)` | `POST /v1/phonemes` | `PhonemesResult`: heard IPA, each symbol with start/end times |
 | `ScoreAsync(audio, text:, expectedIpa:, tolerance:, mode:, gopThreshold:)` | `POST /v1/score` | `ScoreResult` |
 | `ReadAsync(audio, passage, misreadThreshold:)` | `POST /v1/read` | `ReadResult` |
+| `ExplainAsync(audio, prompt:, keyTerms:, pauseThresholdMs:, countLikeAsFiller:)` | `POST /v1/explain` | `ExplainResult` |
 | `TranscribeAsync(audio)` | `POST /v1/transcribe` | `TranscribeResult`: word transcript and chunks |
 | `G2PAsync(text)` | `GET /v1/g2p` | `G2PResult`: the expected IPA the scorer compares against |
 | `HealthAsync()` | `GET /healthz` | `HealthResult`; returned for 200 and for 503 (`Status` is `loading` or `error`) |
@@ -181,6 +216,8 @@ parsing. Compare them with these constants (and treat anything else as unknown):
 | `ReadWordResults` | `ReadWord.Result`: `Correct`, `Substitution`, `Omission`, `SelfCorrection`, `NotReached`, `PossibleMisread` |
 | `InsertionTypes` | `Insertion.Type`: `Insertion`, `Repetition` |
 | `ReadFlags` | `ReadResult.Flags`, e.g. `NoisyAudio`, `PossibleMisread`, `NoTiming` |
+| `SelfCorrectionTypes` | `SelfCorrection.Type`: `Repeat`, `Restart` |
+| `ExplainFlags` | `ExplainResult.Flags`: `NoisyAudio`, `ForcedChunkCut`, `NoWordsRecognised`, `ConfidenceUnavailable` |
 | `PhoneErrorTypes` | `PhoneError.Type`: `Substitution`, `Deletion`, `Insertion` |
 | `AlignmentOpTypes` | `AlignmentOp.Type`: `Match` plus the three above |
 | `HealthStatuses`, `WordServiceStatuses` | `HealthResult.Status` and `HealthResult.WordService` |
@@ -222,5 +259,5 @@ dotnet pack src/LittleVoice -c Release -o out
 ```
 
 The unit tests use a fake `HttpMessageHandler` and never touch the network. Live smoke tests run only when
-`LITTLEVOICE_LIVE_BASE_URL` is set (clip paths can be overridden with `LITTLEVOICE_LIVE_CLIP`); the read and
-transcribe live tests also need `LITTLEVOICE_LIVE_READ=1` (clip: `LITTLEVOICE_LIVE_READ_CLIP`).
+`LITTLEVOICE_LIVE_BASE_URL` is set (clip paths can be overridden with `LITTLEVOICE_LIVE_CLIP`); the read,
+explain and transcribe live tests also need `LITTLEVOICE_LIVE_READ=1` (clip: `LITTLEVOICE_LIVE_READ_CLIP`).

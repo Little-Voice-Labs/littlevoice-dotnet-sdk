@@ -14,7 +14,7 @@ public sealed class LiveFactAttribute : FactAttribute
     }
 }
 
-/// <summary>Runs only when LITTLEVOICE_LIVE_BASE_URL is set and LITTLEVOICE_LIVE_READ=1.</summary>
+/// <summary>Runs only when LITTLEVOICE_LIVE_BASE_URL is set and LITTLEVOICE_LIVE_READ=1 (read, explain, transcribe).</summary>
 public sealed class LiveReadFactAttribute : FactAttribute
 {
     public LiveReadFactAttribute()
@@ -116,6 +116,22 @@ public class LiveTests
         Assert.Contains(r.Words, w => w.Result != "correct");
         Assert.NotEmpty(r.Insertions);
         Assert.NotNull(r.WordsCorrectPerMinute);
+    }
+
+    [LiveReadFact]
+    public async Task Explain()
+    {
+        using var lv = Client();
+        var r = await lv.ExplainAsync(ReadClip, prompt: "Tell me about Sam and the dog.",
+            keyTerms: new[] { "dog", "park", "regroup" }, pauseThresholdMs: 700, countLikeAsFiller: false);
+        Assert.Contains("dog", r.Transcript, StringComparison.OrdinalIgnoreCase);
+        Assert.NotEmpty(r.Words);
+        Assert.Equal(700, r.Timing.PauseThresholdMs);
+        Assert.Equal(new[] { "dog", "park", "regroup" }, r.KeyTerms.Select(k => k.Term));
+        Assert.True(r.KeyTerms[0].Said);
+        Assert.False(r.KeyTerms[2].Said);
+        Assert.Equal("Tell me about Sam and the dog.", r.Prompt);
+        Assert.NotEmpty(r.Notes);
     }
 
     [LiveReadFact]

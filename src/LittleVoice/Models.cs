@@ -399,7 +399,7 @@ namespace LittleVoice
         public bool Noisy { get; init; }
     }
 
-    /// <summary>The models behind a read or transcribe result.</summary>
+    /// <summary>The models behind a read, explain or transcribe result.</summary>
     public sealed class ReadModels
     {
         /// <summary>The word model.</summary>
@@ -542,6 +542,219 @@ namespace LittleVoice
 
         /// <summary>Total server processing time, seconds.</summary>
         public double ProcessingS { get; init; }
+
+        /// <summary>Usage report (keyed calls).</summary>
+        public Usage? Usage { get; init; }
+    }
+
+    /// <summary>One word of an <see cref="ExplainResult"/>, as the child said it.</summary>
+    public sealed class ExplainWord
+    {
+        /// <summary>The word, as transcribed.</summary>
+        public string Word { get; init; } = "";
+
+        /// <summary>Start, seconds from the start of the audio; <c>null</c> when unknown.</summary>
+        public double? Start { get; init; }
+
+        /// <summary>End, seconds; <c>null</c> when unknown.</summary>
+        public double? End { get; init; }
+
+        /// <summary>The word model's confidence, 0-1; <c>null</c> when unavailable.</summary>
+        public double? Confidence { get; init; }
+
+        /// <summary>The word is a filler (um, uh, ...; "like" with <c>countLikeAsFiller</c>).</summary>
+        public bool Filler { get; init; }
+
+        /// <summary>An unwritten filler was probably just before this word (inferred, approximate).</summary>
+        public bool FillerBefore { get; init; }
+
+        /// <summary>No sounds were matched to this word, so its times are spaced evenly.</summary>
+        public bool TimingEstimated { get; init; }
+    }
+
+    /// <summary>A silence at least <see cref="ExplainTiming.PauseThresholdMs"/> long.</summary>
+    public sealed class Pause
+    {
+        /// <summary>Start, seconds.</summary>
+        public double Start { get; init; }
+
+        /// <summary>End, seconds.</summary>
+        public double End { get; init; }
+
+        /// <summary>Length, seconds.</summary>
+        public double DurationS { get; init; }
+
+        /// <summary>Index into <see cref="ExplainResult.Words"/> of the word before the pause; <c>null</c> at the start.</summary>
+        public int? AfterWord { get; init; }
+
+        /// <summary>Index into <see cref="ExplainResult.Words"/> of the word after the pause; <c>null</c> at the end.</summary>
+        public int? BeforeWord { get; init; }
+    }
+
+    /// <summary>Timing of an explanation: speaking rate and pauses.</summary>
+    public sealed class ExplainTiming
+    {
+        /// <summary>Audio duration, seconds.</summary>
+        public double DurationS { get; init; }
+
+        /// <summary>Seconds from the first word to the last, less the pauses; <c>null</c> when no words were timed.</summary>
+        public double? SpeechS { get; init; }
+
+        /// <summary>Non-filler words per minute of <see cref="SpeechS"/>; <c>null</c> when not computable.</summary>
+        public double? WordsPerMinute { get; init; }
+
+        /// <summary>The shortest silence counted as a pause, milliseconds.</summary>
+        public int PauseThresholdMs { get; init; }
+
+        /// <summary>Each pause, in order.</summary>
+        public IReadOnlyList<Pause> Pauses { get; init; } = Array.Empty<Pause>();
+
+        /// <summary>The longest pause, seconds (0 when there are none).</summary>
+        public double LongestPauseS { get; init; }
+    }
+
+    /// <summary>A filler the word model probably left out of the transcript.</summary>
+    public sealed class InferredFiller
+    {
+        /// <summary>Index into <see cref="ExplainResult.Words"/> of the word it came before.</summary>
+        public int BeforeWord { get; init; }
+
+        /// <summary>Roughly when, seconds; <c>null</c> when unknown.</summary>
+        public double? At { get; init; }
+    }
+
+    /// <summary>Fillers (um, uh, ...) in an explanation.</summary>
+    public sealed class ExplainFillers
+    {
+        /// <summary>Fillers said plus fillers inferred.</summary>
+        public int Count { get; init; }
+
+        /// <summary>The fillers in the transcript, lower case, in order.</summary>
+        public IReadOnlyList<string> Words { get; init; } = Array.Empty<string>();
+
+        /// <summary>Fillers probably said but left out of the transcript.</summary>
+        public IReadOnlyList<InferredFiller> Inferred { get; init; } = Array.Empty<InferredFiller>();
+
+        /// <summary>Whether <see cref="Count"/> is approximate.</summary>
+        public bool Approximate { get; init; }
+    }
+
+    /// <summary>A place the child repeated or reworded what they were saying.</summary>
+    public sealed class SelfCorrection
+    {
+        /// <summary>Start, seconds; <c>null</c> when unknown.</summary>
+        public double? Start { get; init; }
+
+        /// <summary>End, seconds; <c>null</c> when unknown.</summary>
+        public double? End { get; init; }
+
+        /// <summary><c>repeat</c> or <c>restart</c>: see <see cref="SelfCorrectionTypes"/>.</summary>
+        public string Type { get; init; } = "";
+
+        /// <summary>What was said over the span, fillers included.</summary>
+        public string Said { get; init; } = "";
+
+        /// <summary>First and last indexes into <see cref="ExplainResult.Words"/> of the span.</summary>
+        public IReadOnlyList<int> Words { get; init; } = Array.Empty<int>();
+    }
+
+    /// <summary>Whether, and when, the child said one of the key terms.</summary>
+    public sealed class KeyTermResult
+    {
+        /// <summary>The term, as sent.</summary>
+        public string Term { get; init; } = "";
+
+        /// <summary>Whether it was said.</summary>
+        public bool Said { get; init; }
+
+        /// <summary>Times it was said.</summary>
+        public int Count { get; init; }
+
+        /// <summary>Start of each time it was said, seconds (an entry is <c>null</c> when unknown).</summary>
+        public IReadOnlyList<double?> Times { get; init; } = Array.Empty<double?>();
+    }
+
+    /// <summary>A word the word model was unsure of; worth a listen.</summary>
+    public sealed class LowConfidenceWord
+    {
+        /// <summary>Index into <see cref="ExplainResult.Words"/>.</summary>
+        public int Index { get; init; }
+
+        /// <summary>The word.</summary>
+        public string Word { get; init; } = "";
+
+        /// <summary>Start, seconds; <c>null</c> when unknown.</summary>
+        public double? Start { get; init; }
+
+        /// <summary>Confidence, 0-1.</summary>
+        public double Confidence { get; init; }
+    }
+
+    /// <summary>
+    /// Result of <c>ExplainAsync</c>: how a child explained their thinking. Features, not scores: they
+    /// describe how the child spoke and which terms they used, not whether the explanation is right.
+    /// </summary>
+    public sealed class ExplainResult : LittleVoiceResult
+    {
+        /// <summary>The models used.</summary>
+        public ReadModels Models { get; init; } = new ReadModels();
+
+        /// <summary>Server version.</summary>
+        public string LittlevoiceVersion { get; init; } = "";
+
+        /// <summary>The child's words, fillers and restarts included.</summary>
+        public string Transcript { get; init; } = "";
+
+        /// <summary>Each word with its timing and confidence.</summary>
+        public IReadOnlyList<ExplainWord> Words { get; init; } = Array.Empty<ExplainWord>();
+
+        /// <summary>Speaking rate and pauses.</summary>
+        public ExplainTiming Timing { get; init; } = new ExplainTiming();
+
+        /// <summary>Fillers said and inferred.</summary>
+        public ExplainFillers Fillers { get; init; } = new ExplainFillers();
+
+        /// <summary>Repeats and restarts, in order.</summary>
+        public IReadOnlyList<SelfCorrection> SelfCorrections { get; init; } = Array.Empty<SelfCorrection>();
+
+        /// <summary>Each key term sent, in order, with whether and when it was said.</summary>
+        public IReadOnlyList<KeyTermResult> KeyTerms { get; init; } = Array.Empty<KeyTermResult>();
+
+        /// <summary>Words the word model was unsure of.</summary>
+        public IReadOnlyList<LowConfidenceWord> LowConfidenceWords { get; init; } = Array.Empty<LowConfidenceWord>();
+
+        /// <summary>Flags such as <c>noisy_audio</c>: see <see cref="ExplainFlags"/>.</summary>
+        public IReadOnlyList<string> Flags { get; init; } = Array.Empty<string>();
+
+        /// <summary>Notes to show with the result.</summary>
+        public IReadOnlyList<string> Notes { get; init; } = Array.Empty<string>();
+
+        /// <summary>Audio chunks.</summary>
+        public IReadOnlyList<Chunk> Chunks { get; init; } = Array.Empty<Chunk>();
+
+        /// <summary>Audio quality estimate.</summary>
+        public AudioQuality AudioQuality { get; init; } = new AudioQuality();
+
+        /// <summary>Audio duration, seconds.</summary>
+        public double DurationS { get; init; }
+
+        /// <summary>Phonetic model time, seconds.</summary>
+        public double PhoneticS { get; init; }
+
+        /// <summary>Where the phonetic model ran.</summary>
+        public string PhoneticOn { get; init; } = "";
+
+        /// <summary>Word service time, seconds.</summary>
+        public double WordServiceS { get; init; }
+
+        /// <summary>GPU seconds used.</summary>
+        public double? GpuSeconds { get; init; }
+
+        /// <summary>Total server processing time, seconds.</summary>
+        public double ProcessingS { get; init; }
+
+        /// <summary>The prompt sent, or <c>null</c>.</summary>
+        public string? Prompt { get; init; }
 
         /// <summary>Usage report (keyed calls).</summary>
         public Usage? Usage { get; init; }

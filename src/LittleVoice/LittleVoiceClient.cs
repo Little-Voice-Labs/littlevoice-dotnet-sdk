@@ -288,6 +288,104 @@ namespace LittleVoice
             return LoadAndPostAsync<ReadResult>("/v1/read", source(), fields, ct);
         }
 
+        // ---- explain ----------------------------------------------------------------------
+
+        /// <summary>
+        /// <c>POST /v1/explain</c>: a child explaining their thinking. Returns their exact words with timings,
+        /// pauses, fillers, self-corrections, key terms and word confidence. Features, not scores.
+        /// </summary>
+        /// <param name="path">Path of an audio file (up to 2 minutes).</param>
+        /// <param name="prompt">The question the child was asked (at most 2000 characters). Returned as
+        /// <see cref="ExplainResult.Prompt"/>; never used for transcription.</param>
+        /// <param name="keyTerms">Words or short phrases to look for (at most 50, each at most 6 words / 60
+        /// characters). Sent as one form field per term; the server also splits a term at commas.</param>
+        /// <param name="pauseThresholdMs">Shortest silence counted as a pause, 200-5000 ms (server default 700).</param>
+        /// <param name="countLikeAsFiller">Count "like" as a filler (server default false).</param>
+        /// <param name="fileName">Upload file name; default the file's own name. Only its last part is sent.</param>
+        /// <param name="cancellationToken">Cancels the call.</param>
+        public Task<ExplainResult> ExplainAsync(string path, string? prompt = null, IEnumerable<string>? keyTerms = null,
+            int? pauseThresholdMs = null, bool? countLikeAsFiller = null, string? fileName = null,
+            CancellationToken cancellationToken = default)
+            => ExplainCoreAsync(() => AudioSource.FromPath(path, fileName), prompt, keyTerms, pauseThresholdMs, countLikeAsFiller, cancellationToken);
+
+        /// <summary>
+        /// <c>POST /v1/explain</c>: a child explaining their thinking. Returns their exact words with timings,
+        /// pauses, fillers, self-corrections, key terms and word confidence. Features, not scores.
+        /// </summary>
+        /// <param name="audio">Audio stream; read to the end (not disposed).</param>
+        /// <param name="prompt">The question the child was asked (at most 2000 characters). Returned as
+        /// <see cref="ExplainResult.Prompt"/>; never used for transcription.</param>
+        /// <param name="keyTerms">Words or short phrases to look for (at most 50, each at most 6 words / 60
+        /// characters). Sent as one form field per term; the server also splits a term at commas.</param>
+        /// <param name="pauseThresholdMs">Shortest silence counted as a pause, 200-5000 ms (server default 700).</param>
+        /// <param name="countLikeAsFiller">Count "like" as a filler (server default false).</param>
+        /// <param name="fileName">Upload file name; default "audio".</param>
+        /// <param name="cancellationToken">Cancels the call.</param>
+        public Task<ExplainResult> ExplainAsync(Stream audio, string? prompt = null, IEnumerable<string>? keyTerms = null,
+            int? pauseThresholdMs = null, bool? countLikeAsFiller = null, string? fileName = null,
+            CancellationToken cancellationToken = default)
+            => ExplainCoreAsync(() => AudioSource.FromStream(audio, fileName), prompt, keyTerms, pauseThresholdMs, countLikeAsFiller, cancellationToken);
+
+        /// <summary>
+        /// <c>POST /v1/explain</c>: a child explaining their thinking. Returns their exact words with timings,
+        /// pauses, fillers, self-corrections, key terms and word confidence. Features, not scores.
+        /// </summary>
+        /// <param name="audio">Audio bytes.</param>
+        /// <param name="prompt">The question the child was asked (at most 2000 characters). Returned as
+        /// <see cref="ExplainResult.Prompt"/>; never used for transcription.</param>
+        /// <param name="keyTerms">Words or short phrases to look for (at most 50, each at most 6 words / 60
+        /// characters). Sent as one form field per term; the server also splits a term at commas.</param>
+        /// <param name="pauseThresholdMs">Shortest silence counted as a pause, 200-5000 ms (server default 700).</param>
+        /// <param name="countLikeAsFiller">Count "like" as a filler (server default false).</param>
+        /// <param name="fileName">Upload file name; default "audio".</param>
+        /// <param name="cancellationToken">Cancels the call.</param>
+        public Task<ExplainResult> ExplainAsync(byte[] audio, string? prompt = null, IEnumerable<string>? keyTerms = null,
+            int? pauseThresholdMs = null, bool? countLikeAsFiller = null, string? fileName = null,
+            CancellationToken cancellationToken = default)
+            => ExplainCoreAsync(() => AudioSource.FromBytes(audio, fileName), prompt, keyTerms, pauseThresholdMs, countLikeAsFiller, cancellationToken);
+
+        private Task<ExplainResult> ExplainCoreAsync(Func<AudioSource> source, string? prompt, IEnumerable<string>? keyTerms,
+            int? pauseThresholdMs, bool? countLikeAsFiller, CancellationToken ct)
+        {
+            // Validate before reading the audio or sending anything. Term counts and lengths are left to
+            // the server, which drops blanks and duplicates before it checks them.
+            if (pauseThresholdMs is int p && (p < 200 || p > 5000))
+            {
+                throw new ArgumentOutOfRangeException(nameof(pauseThresholdMs), pauseThresholdMs, "pauseThresholdMs must be from 200 to 5000.");
+            }
+            var terms = new List<string>();
+            if (keyTerms is not null)
+            {
+                foreach (var term in keyTerms)
+                {
+                    if (term is null)
+                    {
+                        throw new ArgumentException("keyTerms must not contain null.", nameof(keyTerms));
+                    }
+                    terms.Add(term);
+                }
+            }
+
+            var fields = NoFields();
+            if (prompt is not null)
+            {
+                fields.Add(new("prompt", prompt));
+            }
+            foreach (var term in terms)
+            {
+                fields.Add(new("key_terms", term));
+            }
+            if (pauseThresholdMs is int pt)
+            {
+                fields.Add(new("pause_threshold_ms", pt.ToString(CultureInfo.InvariantCulture)));
+            }
+            if (countLikeAsFiller is bool like)
+            {
+                fields.Add(new("count_like_as_filler", like ? "true" : "false"));
+            }
+            return LoadAndPostAsync<ExplainResult>("/v1/explain", source(), fields, ct);
+        }
+
         // ---- transcribe --------------------------------------------------------------------
 
         /// <summary><c>POST /v1/transcribe</c>: word transcript from the word model.</summary>

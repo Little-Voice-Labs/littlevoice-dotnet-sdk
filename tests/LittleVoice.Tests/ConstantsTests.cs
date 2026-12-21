@@ -24,6 +24,14 @@ public class ConstantsTests
                 ReadFlags.NoisyAudio, ReadFlags.ForcedChunkCut, ReadFlags.NoWordsRecognised,
                 ReadFlags.SelfCorrectionHeuristic, ReadFlags.PossibleMisread, ReadFlags.NoTiming,
             });
+        Assert.Equal(new[] { "repeat", "restart" }, new[] { SelfCorrectionTypes.Repeat, SelfCorrectionTypes.Restart });
+        Assert.Equal(
+            new[] { "noisy_audio", "forced_chunk_cut", "no_words_recognised", "confidence_unavailable" },
+            new[]
+            {
+                ExplainFlags.NoisyAudio, ExplainFlags.ForcedChunkCut, ExplainFlags.NoWordsRecognised,
+                ExplainFlags.ConfidenceUnavailable,
+            });
         Assert.Equal(
             new[] { "substitution", "deletion", "insertion" },
             new[] { PhoneErrorTypes.Substitution, PhoneErrorTypes.Deletion, PhoneErrorTypes.Insertion });

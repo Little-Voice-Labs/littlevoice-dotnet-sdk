@@ -11,7 +11,10 @@ public sealed class CapturedRequest
     public Uri Uri { get; init; } = new("http://x");
     public HttpRequestHeaders Headers { get; init; } = null!;
     public string? ContentType { get; init; }
+    /// <summary>Text fields by name; a repeated field keeps its last value (see <see cref="FieldList"/>).</summary>
     public Dictionary<string, string> Fields { get; } = new();
+    /// <summary>Every text field in the order sent, repeats included.</summary>
+    public List<KeyValuePair<string, string>> FieldList { get; } = new();
     public Dictionary<string, (string? FileName, string? ContentType, byte[] Bytes)> Files { get; } = new();
 }
 
@@ -83,7 +86,9 @@ public sealed class FakeHandler : HttpMessageHandler
                 }
                 else
                 {
-                    captured.Fields[name] = Encoding.UTF8.GetString(bytes);
+                    var value = Encoding.UTF8.GetString(bytes);
+                    captured.Fields[name] = value;
+                    captured.FieldList.Add(new(name, value));
                 }
             }
         }

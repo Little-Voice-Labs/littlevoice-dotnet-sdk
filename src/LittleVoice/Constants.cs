@@ -56,6 +56,28 @@ namespace LittleVoice
         public const string NoTiming = "no_timing";
     }
 
+    /// <summary>Values of <see cref="SelfCorrection.Type"/>: how a child corrected themselves while explaining.</summary>
+    public static class SelfCorrectionTypes
+    {
+        /// <summary>The same one to three words said twice in a row ("if if", "I was I was").</summary>
+        public const string Repeat = "repeat";
+        /// <summary>A correction word ("no", "wait", "sorry", "oops", "I mean") and a rewording: "the ten no the tens".</summary>
+        public const string Restart = "restart";
+    }
+
+    /// <summary>Values in <see cref="ExplainResult.Flags"/>: reasons an explanation result needs care.</summary>
+    public static class ExplainFlags
+    {
+        /// <summary>Background noise was high enough to affect the result.</summary>
+        public const string NoisyAudio = "noisy_audio";
+        /// <summary>A long stretch of speech had to be cut without a pause.</summary>
+        public const string ForcedChunkCut = "forced_chunk_cut";
+        /// <summary>The word model recognised no words.</summary>
+        public const string NoWordsRecognised = "no_words_recognised";
+        /// <summary>Some words have no confidence (<see cref="ExplainWord.Confidence"/> is null).</summary>
+        public const string ConfidenceUnavailable = "confidence_unavailable";
+    }
+
     /// <summary>Values of <see cref="PhoneError.Type"/>: the sound errors in a scored word.</summary>
     public static class PhoneErrorTypes
     {
