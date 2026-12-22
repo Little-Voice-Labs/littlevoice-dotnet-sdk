@@ -16,16 +16,6 @@ namespace LittleVoice
         public JsonElement Raw { get; internal set; }
     }
 
-    /// <summary>Which model produced a result.</summary>
-    public sealed class ModelInfo
-    {
-        /// <summary>Model id.</summary>
-        public string Id { get; init; } = "";
-
-        /// <summary>Model revision.</summary>
-        public string Revision { get; init; } = "";
-    }
-
     /// <summary>
     /// The account's usage report, appended to every keyed response (successes and errors).
     /// Every tier is prepaid, Custom included, so <see cref="MinutesRemaining"/> is always a number.
@@ -78,17 +68,11 @@ namespace LittleVoice
         /// <summary>Inference threads.</summary>
         public int? Threads { get; init; }
 
-        /// <summary>The phonetic model.</summary>
-        public ModelInfo Model { get; init; } = new ModelInfo();
-
         /// <summary>Server version.</summary>
         public string LittlevoiceVersion { get; init; } = "";
 
         /// <summary><c>up</c>, <c>down</c> or <c>configured</c>: see <see cref="WordServiceStatuses"/>.</summary>
         public string WordService { get; init; } = "";
-
-        /// <summary>The word model, when known.</summary>
-        public ModelInfo? WordModel { get; init; }
     }
 
     /// <summary>One IPA symbol with its time span in seconds.</summary>
@@ -107,9 +91,6 @@ namespace LittleVoice
     /// <summary>Result of <c>PhonemesAsync</c>.</summary>
     public sealed class PhonemesResult : LittleVoiceResult
     {
-        /// <summary>The phonetic model.</summary>
-        public ModelInfo Model { get; init; } = new ModelInfo();
-
         /// <summary>Server version.</summary>
         public string LittlevoiceVersion { get; init; } = "";
 
@@ -242,9 +223,6 @@ namespace LittleVoice
     /// <summary>Result of <c>ScoreAsync</c>.</summary>
     public sealed class ScoreResult : LittleVoiceResult
     {
-        /// <summary>The phonetic model.</summary>
-        public ModelInfo Model { get; init; } = new ModelInfo();
-
         /// <summary>Server version.</summary>
         public string LittlevoiceVersion { get; init; } = "";
 
@@ -329,16 +307,6 @@ namespace LittleVoice
         public bool Noisy { get; init; }
     }
 
-    /// <summary>The models behind a read, explain or transcribe result.</summary>
-    public sealed class ReadModels
-    {
-        /// <summary>The word model.</summary>
-        public ModelInfo? Word { get; init; }
-
-        /// <summary>The phonetic model.</summary>
-        public ModelInfo? Phonetic { get; init; }
-    }
-
     /// <summary>One passage word of a <see cref="ReadResult"/>.</summary>
     public sealed class ReadWord
     {
@@ -404,9 +372,6 @@ namespace LittleVoice
     /// <summary>Result of <c>ReadAsync</c>.</summary>
     public sealed class ReadResult : LittleVoiceResult
     {
-        /// <summary>The models used.</summary>
-        public ReadModels Models { get; init; } = new ReadModels();
-
         /// <summary>Server version.</summary>
         public string LittlevoiceVersion { get; init; } = "";
 
@@ -626,9 +591,6 @@ namespace LittleVoice
     /// </summary>
     public sealed class ExplainResult : LittleVoiceResult
     {
-        /// <summary>The models used.</summary>
-        public ReadModels Models { get; init; } = new ReadModels();
-
         /// <summary>Server version.</summary>
         public string LittlevoiceVersion { get; init; } = "";
 
@@ -693,9 +655,6 @@ namespace LittleVoice
     /// <summary>Result of <c>TranscribeAsync</c>.</summary>
     public sealed class TranscribeResult : LittleVoiceResult
     {
-        /// <summary>The models used.</summary>
-        public ReadModels Models { get; init; } = new ReadModels();
-
         /// <summary>Server version.</summary>
         public string LittlevoiceVersion { get; init; } = "";
 
@@ -740,9 +699,6 @@ namespace LittleVoice
     /// <summary>Result of <c>G2PAsync</c>.</summary>
     public sealed class G2PResult : LittleVoiceResult
     {
-        /// <summary>The phonetic model.</summary>
-        public ModelInfo Model { get; init; } = new ModelInfo();
-
         /// <summary>Server version.</summary>
         public string LittlevoiceVersion { get; init; } = "";
 

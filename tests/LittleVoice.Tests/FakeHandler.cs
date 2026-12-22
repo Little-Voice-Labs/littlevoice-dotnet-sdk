@@ -142,7 +142,6 @@ public static class Bodies
 
     public const string Score = """
     {
-      "model": {"id": "lv-phonetic", "revision": "abc123"},
       "littlevoice_version": "0.9.0",
       "mode": "gop",
       "gop_threshold": 50.0,
@@ -182,7 +181,6 @@ public static class Bodies
     public static string Error(string code, string message, string extra = "", string? usage = null) => $$"""
     {
       "error": {"code": "{{code}}", "message": "{{message}}"{{extra}}},
-      "model": {"id": "lv-phonetic", "revision": "abc123"},
       "littlevoice_version": "0.9.0"{{(usage is null ? "" : ", \"usage\": " + usage)}}
     }
     """;

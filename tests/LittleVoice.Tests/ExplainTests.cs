@@ -9,8 +9,6 @@ public class ExplainTests
     // a usage block, and fields this SDK doesn't model.
     public const string Body = """
     {
-      "models": {"word": {"id": "lv-word", "revision": "w1", "device": "gpu"},
-                 "phonetic": {"id": "lv-phonetic", "revision": "p2", "quantized": "int8"}},
       "littlevoice_version": "0.9.3",
       "transcript": "um I I added the ten no the tens because twenty three",
       "words": [
@@ -199,8 +197,6 @@ public class ExplainTests
 
         var r = await t.Client.ExplainAsync(Bodies.Audio, prompt: "How did you solve 23 + 18?");
 
-        Assert.Equal("lv-word", r.Models.Word!.Id);
-        Assert.Equal("p2", r.Models.Phonetic!.Revision);
         Assert.Equal("0.9.3", r.LittlevoiceVersion);
         Assert.StartsWith("um I I added", r.Transcript);
 
@@ -271,7 +267,6 @@ public class ExplainTests
         Assert.Equal(97.0, r.Usage!.MinutesRemaining);
         Assert.Equal(6, r.Usage.ThisCallSeconds);
         Assert.True(r.Raw.GetProperty("some_future_field").GetProperty("nested").GetBoolean());
-        Assert.Equal("int8", r.Raw.GetProperty("models").GetProperty("phonetic").GetProperty("quantized").GetString());
     }
 
     [Fact]
@@ -299,7 +294,6 @@ public class ExplainTests
         Assert.Null(r.GpuSeconds);
         Assert.Null(r.Prompt);
         Assert.Null(r.Usage);
-        Assert.Null(r.Models.Word);
         Assert.Equal("", r.PhoneticOn);
         Assert.True(r.AudioQuality.Noisy);
     }

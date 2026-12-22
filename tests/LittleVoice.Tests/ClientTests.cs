@@ -30,7 +30,7 @@ public class RequestTests
             return; // the environment supplies a key; nothing to check
         }
         using var t = new TestClient(o => o.ApiKey = null);
-        t.Handler.RespondJson(200, """{"status":"ok","model":{"id":"m","revision":"r"},"littlevoice_version":"1","word_service":"up"}""");
+        t.Handler.RespondJson(200, """{"status":"ok","littlevoice_version":"1","word_service":"up"}""");
 
         await t.Client.HealthAsync();
 
@@ -41,7 +41,7 @@ public class RequestTests
     public async Task ApiKeyIsTrimmedAndExposed()
     {
         using var t = new TestClient(o => o.ApiKey = "  lv_test_x \n");
-        t.Handler.RespondJson(200, """{"status":"ok","model":{"id":"m","revision":"r"},"littlevoice_version":"1","word_service":"up"}""");
+        t.Handler.RespondJson(200, """{"status":"ok","littlevoice_version":"1","word_service":"up"}""");
 
         await t.Client.HealthAsync();
 
@@ -53,7 +53,7 @@ public class RequestTests
     public async Task BlankApiKeyMeansNoKey()
     {
         using var t = new TestClient(o => o.ApiKey = "   ");
-        t.Handler.RespondJson(200, """{"status":"ok","model":{"id":"m","revision":"r"},"littlevoice_version":"1","word_service":"up"}""");
+        t.Handler.RespondJson(200, """{"status":"ok","littlevoice_version":"1","word_service":"up"}""");
 
         await t.Client.HealthAsync();
 
@@ -566,7 +566,6 @@ public class ModelTests
 
         var r = await t.Client.ScoreAsync(Bodies.Audio, text: "ship", mode: "gop");
 
-        Assert.Equal("lv-phonetic", r.Model.Id);
         Assert.Equal(50.0, r.GopThreshold);
         Assert.Equal(71, r.MeanScore);
         Assert.Equal(3, r.Counts.ExpectedPhones);
@@ -657,8 +656,7 @@ public class ModelTests
     {
         using var t = new TestClient();
         t.Handler.RespondJson(200, """
-        {"models": {"word": {"id": "w", "revision": "1"}, "phonetic": {"id": "p", "revision": "2"}},
-         "passage_words": 4, "attempted_words": 4, "correct_words": 2, "possible_misread_words": 1,
+        {"passage_words": 4, "attempted_words": 4, "correct_words": 2, "possible_misread_words": 1,
          "accuracy": 0.5, "words_correct_per_minute": 40.1, "reading_seconds": 3.0,
          "words": [
            {"index": 0, "word": "The", "result": "correct", "score": 90, "start": 0.1, "end": 0.3},
@@ -675,7 +673,6 @@ public class ModelTests
 
         var r = await t.Client.ReadAsync(Bodies.Audio, "The cat sat down");
 
-        Assert.Equal("w", r.Models.Word!.Id);
         Assert.Equal(40.1, r.WordsCorrectPerMinute);
         Assert.Equal("possible_misread", r.Words[1].Result);
         Assert.Equal("t", r.Words[1].SoundedLike!["k"]);
@@ -694,7 +691,7 @@ public class ModelTests
     public async Task HealthReturnsBodyOn503()
     {
         using var t = new TestClient();
-        t.Handler.RespondJson(503, """{"status": "loading", "detail": null, "word_service": "down", "model": {"id": "m", "revision": "r"}, "littlevoice_version": "0.9.0"}""");
+        t.Handler.RespondJson(503, """{"status": "loading", "detail": null, "word_service": "down", "littlevoice_version": "0.9.0"}""");
 
         var h = await t.Client.HealthAsync();
 
@@ -709,13 +706,13 @@ public class ModelTests
     public async Task HealthOk()
     {
         using var t = new TestClient();
-        t.Handler.RespondJson(200, """{"status": "ok", "threads": 4, "model": {"id": "m", "revision": "r"}, "littlevoice_version": "0.9.0", "word_service": "configured", "word_model": {"id": "w", "revision": "x"}}""");
+        t.Handler.RespondJson(200, """{"status": "ok", "threads": 4, "littlevoice_version": "0.9.0", "word_service": "configured"}""");
 
         var h = await t.Client.HealthAsync();
 
         Assert.Equal("ok", h.Status);
         Assert.Equal(4, h.Threads);
-        Assert.Equal("w", h.WordModel!.Id);
+        Assert.Equal("0.9.0", h.LittlevoiceVersion);
     }
 
     [Fact]
