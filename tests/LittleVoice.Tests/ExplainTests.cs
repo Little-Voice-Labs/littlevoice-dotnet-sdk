@@ -59,7 +59,7 @@ public class ExplainTests
       "prompt": "How did you solve 23 + 18?",
       "usage": {"tier": "payg", "price_plan": "payg-2026", "rate_usd_per_minute": 0.045, "this_call_seconds": 6,
                 "this_call_cost_usd": 0.0045, "requests_per_minute_limit": 60, "requests_remaining_this_minute": 58,
-                "minutes_used": 3.0, "minutes_used_period": "month", "minutes_remaining": 97.0},
+                "minutes_used": 3.0, "minutes_used_period": "calendar_month", "minutes_remaining": 97.0},
       "some_future_field": {"nested": true}
     }
     """;

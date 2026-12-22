@@ -130,8 +130,11 @@ Console.WriteLine($"{health.Status}, word service {health.WordService}");
 ```
 
 Every result has a `Raw` property (`JsonElement`) with the whole response, including fields newer than this
-SDK. Keyed calls also return `Usage`: tier, this call's billed seconds and cost, `MinutesUsed`, and
-`MinutesRemaining` (`null` with `MinutesUnlimited == true` on Custom plans).
+SDK. Keyed calls also return `Usage`: tier, this call's billed seconds, rate and cost, `MinutesUsed`
+(`MinutesUsedPeriod` is `lifetime` on Free, `calendar_month` on Pay as you go and Custom), and
+`MinutesRemaining`. Every plan is prepaid, Custom included, so `MinutesRemaining` is always a number;
+`NextExpiry` (YYYY-MM-DD) is set on any tier when some minutes have an expiry date. `RateUsdPerMinute`
+is the rate actually paid for the call and can be a blended value such as `0.04333`.
 
 ## Configuration
 

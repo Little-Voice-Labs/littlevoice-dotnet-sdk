@@ -174,7 +174,7 @@ public static class Bodies
     {
       "tier": "payg", "price_plan": "payg-2026", "rate_usd_per_minute": 0.045, "this_call_seconds": 2,
       "this_call_cost_usd": 0.0015, "requests_per_minute_limit": 60, "requests_remaining_this_minute": 59,
-      "minutes_used": 12.5, "minutes_used_period": "month", "minutes_remaining": {{minutesRemaining}},
+      "minutes_used": 12.5, "minutes_used_period": "calendar_month", "minutes_remaining": {{minutesRemaining}},
       "next_expiry": "2027-06-01"
     }
     """;

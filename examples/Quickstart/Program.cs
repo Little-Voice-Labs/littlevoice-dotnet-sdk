@@ -27,8 +27,7 @@ try
     }
     if (result.Usage is { } usage)
     {
-        var left = usage.MinutesUnlimited ? "unlimited" : $"{usage.MinutesRemaining:0.##}";
-        Console.WriteLine($"minutes remaining: {left}");
+        Console.WriteLine($"minutes remaining: {usage.MinutesRemaining:0.##}");
     }
     return 0;
 }

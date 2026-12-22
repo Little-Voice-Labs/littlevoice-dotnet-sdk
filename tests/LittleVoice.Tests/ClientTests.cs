@@ -606,7 +606,7 @@ public class ModelTests
         var r = await t.Client.G2PAsync("ship");
 
         Assert.Equal(87.5, r.Usage!.MinutesRemaining);
-        Assert.False(r.Usage.MinutesUnlimited);
+        Assert.Equal("calendar_month", r.Usage.MinutesUsedPeriod);
         Assert.Equal("payg", r.Usage.Tier);
         Assert.Equal(0.045, r.Usage.RateUsdPerMinute);
         Assert.Equal(59, r.Usage.RequestsRemainingThisMinute);
@@ -614,24 +614,42 @@ public class ModelTests
     }
 
     [Fact]
-    public async Task UsageMinutesRemainingUnlimited()
+    public async Task UsageCustomTierIsPrepaid()
     {
         using var t = new TestClient();
         var usage = """
-        {"tier": "custom", "price_plan": "custom", "rate_usd_per_minute": 0.03, "this_call_seconds": 0,
+        {"tier": "custom", "price_plan": "custom-acme", "rate_usd_per_minute": 0.04333, "this_call_seconds": 0,
          "this_call_cost_usd": 0, "requests_per_minute_limit": 600, "requests_remaining_this_minute": null,
-         "minutes_used": 1000, "minutes_used_period": "cycle", "minutes_remaining": "unlimited",
-         "cycle_cost_usd": 30.0, "cycle_ends": "2027-01-01T00:00:00Z"}
+         "minutes_used": 1000, "minutes_used_period": "calendar_month", "minutes_remaining": 412.5,
+         "next_expiry": "2027-03-01"}
         """;
         t.Handler.RespondJson(200, """{"expected_ipa": "x", "usage": """ + usage + "}");
 
         var r = await t.Client.G2PAsync("ship");
 
-        Assert.Null(r.Usage!.MinutesRemaining);
-        Assert.True(r.Usage.MinutesUnlimited);
+        Assert.Equal(412.5, r.Usage!.MinutesRemaining);
+        Assert.Equal(0.04333, r.Usage.RateUsdPerMinute);
+        Assert.Equal("calendar_month", r.Usage.MinutesUsedPeriod);
+        Assert.Equal("2027-03-01", r.Usage.NextExpiry);
         Assert.Null(r.Usage.RequestsRemainingThisMinute);
-        Assert.Equal(30.0, r.Usage.CycleCostUsd);
-        Assert.Equal("2027-01-01T00:00:00Z", r.Usage.CycleEnds);
+    }
+
+    [Fact]
+    public async Task UsageFreeTierWithoutExpiry()
+    {
+        using var t = new TestClient();
+        var usage = """
+        {"tier": "free", "price_plan": "free", "rate_usd_per_minute": 0, "this_call_seconds": 2,
+         "this_call_cost_usd": 0, "requests_per_minute_limit": 10, "requests_remaining_this_minute": 9,
+         "minutes_used": 6.75, "minutes_used_period": "lifetime", "minutes_remaining": 3.25}
+        """;
+        t.Handler.RespondJson(200, """{"expected_ipa": "x", "usage": """ + usage + "}");
+
+        var r = await t.Client.G2PAsync("ship");
+
+        Assert.Equal(3.25, r.Usage!.MinutesRemaining);
+        Assert.Equal("lifetime", r.Usage.MinutesUsedPeriod);
+        Assert.Null(r.Usage.NextExpiry);
     }
 
     [Fact]

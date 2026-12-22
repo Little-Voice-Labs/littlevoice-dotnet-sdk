@@ -26,25 +26,25 @@ namespace LittleVoice
         public string Revision { get; init; } = "";
     }
 
-    /// <summary>The account's usage report, appended to every keyed response (successes and errors).</summary>
+    /// <summary>
+    /// The account's usage report, appended to every keyed response (successes and errors).
+    /// Every tier is prepaid, Custom included, so <see cref="MinutesRemaining"/> is always a number.
+    /// </summary>
     public sealed class Usage
     {
-        private double? _minutesRemaining;
-        private bool _minutesUnlimited;
-
-        /// <summary>Account tier, e.g. <c>payg</c> or <c>custom</c>.</summary>
+        /// <summary>Account tier, e.g. <c>free</c>, <c>payg</c> or <c>custom</c>.</summary>
         public string Tier { get; init; } = "";
 
         /// <summary>Price plan slug.</summary>
         public string PricePlan { get; init; } = "";
 
-        /// <summary>Current rate in US dollars per audio minute.</summary>
+        /// <summary>US dollars per audio minute actually paid for this call; can be a blended rate (e.g. 0.04333).</summary>
         public double RateUsdPerMinute { get; init; }
 
         /// <summary>Billed seconds for this call.</summary>
         public int ThisCallSeconds { get; init; }
 
-        /// <summary>Estimated cost of this call in US dollars.</summary>
+        /// <summary>Cost of this call in US dollars.</summary>
         public double ThisCallCostUsd { get; init; }
 
         /// <summary>Requests per minute allowed for this key.</summary>
@@ -56,84 +56,14 @@ namespace LittleVoice
         /// <summary>Minutes used in the current period.</summary>
         public double MinutesUsed { get; init; }
 
-        /// <summary>The period <see cref="MinutesUsed"/> covers.</summary>
+        /// <summary>The period <see cref="MinutesUsed"/> covers: <c>lifetime</c> (Free) or <c>calendar_month</c> (Pay as you go and Custom).</summary>
         public string MinutesUsedPeriod { get; init; } = "";
 
-        /// <summary>Minutes left on the balance; <c>null</c> when <see cref="MinutesUnlimited"/>.</summary>
-        [JsonIgnore]
-        public double? MinutesRemaining { get => _minutesRemaining; init => _minutesRemaining = value; }
+        /// <summary>Prepaid minutes left.</summary>
+        public double MinutesRemaining { get; init; }
 
-        /// <summary>True when the server reports <c>"minutes_remaining": "unlimited"</c> (Custom plans).</summary>
-        [JsonIgnore]
-        public bool MinutesUnlimited { get => _minutesUnlimited; init => _minutesUnlimited = value; }
-
-        /// <summary>Date (YYYY-MM-DD) the next minute pack expires (pay-as-you-go).</summary>
+        /// <summary>When the soonest-expiring minutes expire (YYYY-MM-DD), on any tier; <c>null</c> when no minutes have an expiry date.</summary>
         public string? NextExpiry { get; init; }
-
-        /// <summary>Cost so far this billing cycle in US dollars (Custom).</summary>
-        public double? CycleCostUsd { get; init; }
-
-        /// <summary>When the billing cycle ends, ISO 8601 (Custom).</summary>
-        public string? CycleEnds { get; init; }
-
-        [JsonInclude]
-        [JsonPropertyName("minutes_remaining")]
-        [JsonConverter(typeof(MinutesRemainingConverter))]
-        internal MinutesRemainingValue MinutesRemainingWire
-        {
-            get => new MinutesRemainingValue(_minutesRemaining, _minutesUnlimited);
-            set
-            {
-                _minutesRemaining = value.Minutes;
-                _minutesUnlimited = value.Unlimited;
-            }
-        }
-    }
-
-    /// <summary><c>minutes_remaining</c> on the wire: a number, or the string "unlimited".</summary>
-    internal readonly record struct MinutesRemainingValue(double? Minutes, bool Unlimited);
-
-    internal sealed class MinutesRemainingConverter : JsonConverter<MinutesRemainingValue>
-    {
-        public override bool HandleNull => true;
-
-        public override MinutesRemainingValue Read(ref Utf8JsonReader reader, Type typeToConvert, JsonSerializerOptions options)
-        {
-            switch (reader.TokenType)
-            {
-                case JsonTokenType.Number:
-                    return new MinutesRemainingValue(reader.GetDouble(), false);
-                case JsonTokenType.String:
-                    var text = reader.GetString();
-                    if (string.Equals(text, "unlimited", StringComparison.OrdinalIgnoreCase))
-                    {
-                        return new MinutesRemainingValue(null, true);
-                    }
-                    return double.TryParse(text, System.Globalization.NumberStyles.Float,
-                        System.Globalization.CultureInfo.InvariantCulture, out var n)
-                        ? new MinutesRemainingValue(n, false)
-                        : new MinutesRemainingValue(null, false);
-                default:
-                    reader.Skip();
-                    return new MinutesRemainingValue(null, false);
-            }
-        }
-
-        public override void Write(Utf8JsonWriter writer, MinutesRemainingValue value, JsonSerializerOptions options)
-        {
-            if (value.Unlimited)
-            {
-                writer.WriteStringValue("unlimited");
-            }
-            else if (value.Minutes is double m)
-            {
-                writer.WriteNumberValue(m);
-            }
-            else
-            {
-                writer.WriteNullValue();
-            }
-        }
     }
 
     /// <summary>Result of <see cref="LittleVoiceClient.HealthAsync"/> (returned for 200 and 503).</summary>
