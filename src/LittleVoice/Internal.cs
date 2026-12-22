@@ -1,5 +1,6 @@
 using System;
 using System.IO;
+using System.Net.Http;
 using System.Text.Json;
 using System.Text.Json.Serialization;
 using System.Threading;
@@ -66,6 +67,80 @@ namespace LittleVoice
                 throw new ArgumentNullException(nameof(audio));
             }
             return new AudioSource(_ => Task.FromResult(new AudioPayload(audio, Name(fileName))));
+        }
+
+        /// <summary>Largest audio download accepted from a URL: 50 MB.</summary>
+        internal const long MaxDownloadBytes = 50L * 1024 * 1024;
+
+        /// <summary>
+        /// Downloads the audio once, before the API request, with a plain GET: no API key, no Little Voice
+        /// headers. Redirects are followed (by the HttpClient). No retries; the client's timeout applies.
+        /// </summary>
+        public static AudioSource FromUrl(HttpClient http, TimeSpan timeout, Uri url, string? fileName)
+        {
+            return new AudioSource(async ct =>
+            {
+                // Shown in errors without the query string, which may hold a signed token.
+                var shown = url.GetLeftPart(UriPartial.Path);
+                using var cts = CancellationTokenSource.CreateLinkedTokenSource(ct);
+                if (timeout != Timeout.InfiniteTimeSpan)
+                {
+                    cts.CancelAfter(timeout);
+                }
+                try
+                {
+                    using var request = new HttpRequestMessage(HttpMethod.Get, url);
+                    using var response = await http.SendAsync(request, HttpCompletionOption.ResponseHeadersRead, cts.Token)
+                        .ConfigureAwait(false);
+                    if (!response.IsSuccessStatusCode)
+                    {
+                        throw new LittleVoiceException($"Could not download audio from {shown}: HTTP {(int)response.StatusCode}");
+                    }
+                    if (response.Content.Headers.ContentLength is long declared && declared > MaxDownloadBytes)
+                    {
+                        throw TooLarge(shown);
+                    }
+                    using var body = await response.Content.ReadAsStreamAsync(cts.Token).ConfigureAwait(false);
+                    using var buffer = new MemoryStream();
+                    var chunk = new byte[81920];
+                    int read;
+                    while ((read = await body.ReadAsync(chunk.AsMemory(), cts.Token).ConfigureAwait(false)) > 0)
+                    {
+                        if (buffer.Length + read > MaxDownloadBytes)
+                        {
+                            throw TooLarge(shown);
+                        }
+                        buffer.Write(chunk, 0, read);
+                    }
+                    var name = string.IsNullOrWhiteSpace(fileName) ? UrlName(url) : fileName;
+                    return new AudioPayload(buffer.ToArray(), Name(name));
+                }
+                catch (OperationCanceledException) when (ct.IsCancellationRequested)
+                {
+                    throw;
+                }
+                catch (OperationCanceledException ex)
+                {
+                    throw new ApiTimeoutException(
+                        $"Could not download audio from {shown}: timed out after {timeout.TotalSeconds:0.###} s.", ex);
+                }
+                catch (Exception ex) when (ex is HttpRequestException or IOException)
+                {
+                    throw new ApiConnectionException($"Could not download audio from {shown}: {ex.Message}", ex);
+                }
+            });
+        }
+
+        private static LittleVoiceException TooLarge(string shown)
+            => new($"Could not download audio from {shown}: larger than 50 MB.");
+
+        /// <summary>The URL's last path segment (no query or fragment), unescaped; null when there is none.</summary>
+        internal static string? UrlName(Uri url)
+        {
+            var path = url.AbsolutePath;
+            var slash = path.LastIndexOf('/');
+            var last = slash >= 0 ? path.Substring(slash + 1) : path;
+            return last.Length == 0 ? null : Uri.UnescapeDataString(last);
         }
 
         /// <summary>

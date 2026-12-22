@@ -1,15 +1,7 @@
 # Little Voice .NET SDK
 
-The official .NET client for the [Little Voice](https://littlevoicelabs.com) API, which scores children's
-speech: the sounds a child said, how each word was pronounced, how a passage was read, and how a child
-explained their thinking.
-
-- Targets .NET 8. Its only dependency is the .NET base library (`HttpClient`, `System.Text.Json`).
-- Async throughout. Every method takes a `CancellationToken`.
-- Retries rate limits and transient failures for you. Failed calls are never billed.
-
-> Scores support a teacher's judgment; they are not a diagnosis or placement decision.
-> Keep this sentence in any UI that shows the scores.
+Score children's speech from .NET: the sounds a child said, how each word was pronounced, how a passage was
+read, and how a child explained their thinking.
 
 ## Install
 
@@ -17,126 +9,104 @@ explained their thinking.
 dotnet add package LittleVoice
 ```
 
-## Quickstart: score a word
+.NET 8 or later, no other dependencies. Keep your API key on your server, never in an app you ship.
+
+## Quickstart
 
 ```csharp
 using LittleVoice;
 
-using var lv = new LittleVoiceClient(Environment.GetEnvironmentVariable("LITTLEVOICE_API_KEY"));
+using var lv = new LittleVoiceClient();   // reads LITTLEVOICE_API_KEY
 
-var result = await lv.ScoreAsync("ship.wav", text: "ship", mode: "gop");
-
-Console.WriteLine($"{result.ExpectedIpa} -> {result.HeardIpa}  (phone error rate {result.PhoneErrorRate})");
+var result = await lv.ScoreAsync(Samples.Word.Audio, Samples.Word.Text, scores: true);
 foreach (var word in result.Words)
-{
-    Console.WriteLine($"{word.Word}: correct={word.Correct} score={word.Score}");
-    foreach (var phone in word.PhoneScores)          // gop mode only
-    {
-        Console.WriteLine($"  {phone.Phone} {phone.Score}");
-    }
-}
+    Console.WriteLine($"{word.Word}: {word.Score}");   // ship: 100, red: 100
 ```
 
-`mode` is `"match"` (the default: counts sound errors per word against `tolerance`) or `"gop"` (also gives
-each word and each expected sound a 0-100 goodness-of-pronunciation score; a word is correct when its score
-is at least `gopThreshold`, default 50). Give `text` or `expectedIpa` (IPA overrides the text lookup); the
-SDK throws `ArgumentException` before sending anything if you give neither.
+Your own recording works the same way: `await lv.ScoreAsync("ship.wav", "ship", scores: true);`
 
-## Read a passage
+## What you can call
 
 ```csharp
-var reading = await lv.ReadAsync("reading.webm", passage: "The horse ran to the barn.");
+// How each word was said, with a 0-100 score per word and per sound
+var score = await lv.ScoreAsync("ship.wav", "ship red", scores: true);
+// score.Words[0] → Word "ship", Correct true, Score 100, PhoneScores [ʃ:100 ɪ:100 p:100], SoundedLike {}
 
-Console.WriteLine(reading.WordsCorrectPerMinute);
-Console.WriteLine($"{reading.CorrectWords}/{reading.PassageWords} correct, accuracy {reading.Accuracy}");
-foreach (var word in reading.Words)
-{
-    // correct, substitution, omission, self_correction, not_reached or possible_misread
-    Console.WriteLine($"{word.Word}: {word.Result} {word.Said}");
-}
+// A passage reading
+var reading = await lv.ReadAsync(Samples.Reading.Audio, Samples.Reading.Passage);
+// reading.Accuracy 0.95, WordsCorrectPerMinute; the word "mat" → Result "substitution", Said "hat"
+
+// A child explaining their thinking (features, not scores)
+var e = Samples.Explanation;
+var explanation = await lv.ExplainAsync(e.Audio, e.Prompt, e.KeyTerms);
+// explanation.Transcript, KeyTerms → tens/regroup/because all Said, Timing, Fillers, SelfCorrections
+
+var heard = await lv.PhonemesAsync("ship.wav");        // heard.HeardIpa "ʃɪp ɹɛd", each sound with times
+var text = await lv.TranscribeAsync("reading.webm");   // text.Text, the words heard
+var ipa = await lv.G2PAsync("ship red");               // ipa.ExpectedIpa, what the scorer compares against
 ```
 
-Up to 2 minutes of audio. `misreadThreshold` (0-100) flags words the word model accepted but that scored low
-on pronunciation as `possible_misread`.
+`Samples.Word`, `Samples.Reading` and `Samples.Explanation` are bundled recordings so you can try every call
+before you have audio of your own. Synthetic adult speech (Piper, public-domain LJSpeech voice), for trying
+the API; not children's speech.
 
-## Explain your thinking (oral reasoning)
+> **Scores support a teacher's judgment; they are not a diagnosis or placement decision.**
+> Keep this sentence in any UI that shows the scores.
 
-```csharp
-var explanation = await lv.ExplainAsync("explanation.webm",
-    prompt: "How did you solve 23 + 18?",
-    keyTerms: new[] { "tens", "regroup", "because" });
+## Reference
 
-Console.WriteLine(explanation.Transcript);
-foreach (var term in explanation.KeyTerms)
-{
-    Console.WriteLine($"{term.Term}: said {term.Count} time(s)");
-}
-Console.WriteLine($"{explanation.Timing.WordsPerMinute} words/min, {explanation.Timing.Pauses.Count} pauses, " +
-                  $"{explanation.Fillers.Count} fillers, {explanation.SelfCorrections.Count} self-corrections");
-```
+### Audio inputs
 
-A child explaining their thinking, up to 2 minutes. Returns their exact words (`Words`: each with `Start`,
-`End` and `Confidence`, which can be `null`, and `Filler`, `FillerBefore` and `TimingEstimated`), `Timing`
-(speaking rate and every pause), `Fillers`, `SelfCorrections` (`repeat` or `restart`), `KeyTerms` (whether
-and when each term was said), `LowConfidenceWords` and `Flags`. Indexes such as `Pause.AfterWord` point
-into `Words`.
+Every audio method (`ScoreAsync`, `ReadAsync`, `ExplainAsync`, `PhonemesAsync`, `TranscribeAsync`) takes:
 
-- `prompt` (optional, at most 2000 characters) is the question asked. It comes back as `Prompt` and is
-  never used for transcription.
-- `keyTerms` (optional, at most 50, each at most 6 words or 60 characters) go up as one form field holding
-  a JSON list, so a term may contain a comma. Matching ignores case and simple word endings ("add" matches
-  "added"); a multi-word term must be said in order.
-- `pauseThresholdMs` (200-5000, server default 700) is the shortest silence counted as a pause.
-- `countLikeAsFiller` (server default `false`) counts "like" as a filler.
+- a **file path** (`string`),
+- an **http(s) URL**, as a `string` starting with `http://` or `https://` or as a `Uri`. It is downloaded
+  once, before the API call, with the client's timeout and no retries; redirects are followed. Your API key
+  and Little Voice headers are never sent to that host. A non-2xx answer or a body over 50 MB throws
+  `LittleVoiceException` (`Could not download audio from https://host/path: HTTP 404`); no connection throws
+  `ApiConnectionException`.
+- a **`Stream`** (read to the end, not disposed) or **`byte[]`**.
 
-These are features, not scores: they describe how the child spoke and which terms they used, not whether
-the explanation is right.
+Every overload takes `fileName:` to name the upload. Without it, a path or `FileStream` is named after its
+file, a URL after its last path segment, and anything else is sent as `"audio"`. Only the last part of a
+name is sent, never its directories; don't put student names or IDs in it. WAV, FLAC, MP3, M4A, OGG and WebM
+are accepted; the server detects the format. Bundled samples have a `FileName` (`word.ogg`, ...) if you
+want to pass it.
 
-## Audio input
+### Options
 
-Every audio method has three overloads: a file path, a `Stream` (read to the end, not disposed), or a
-`byte[]`. Every overload takes `fileName:` to name the upload; without it, a path or a `FileStream` is
-named after its file, and anything else is sent as `"audio"`. Only the last part of a name
-is sent, never its directories, and you shouldn't put student names or IDs in it. WAV, FLAC, MP3, M4A, OGG
-and WebM are accepted; the server detects the format.
+| Method | Options |
+|---|---|
+| `ScoreAsync(audio, text, ...)` | `text` or `expectedIpa:` (IPA overrides the text lookup; give one or the call throws `ArgumentException` before sending). `scores:` adds a 0-100 score per word and per sound, and `SoundedLike`. `passScore:` with scores, a word scoring at least this is correct (0 < x ≤ 100, server default 50); it turns scores on, and with `scores: false` throws. `allowedErrors:` without scores, sound errors allowed per word before it's marked wrong (≥ 0, server default 0). |
+| `ReadAsync(audio, passage, ...)` | Up to 2 minutes of audio. `misreadThreshold:` (0-100) flags words the word model accepted but that scored low on pronunciation as `possible_misread`. Word results: `correct`, `substitution`, `omission`, `self_correction`, `not_reached`, `possible_misread`. |
+| `ExplainAsync(audio, prompt, keyTerms, ...)` | Up to 2 minutes. `prompt` (≤ 2000 characters) comes back as `Prompt` and is never used for transcription. `keyTerms` (≤ 50, each ≤ 6 words or 60 characters) go up as one JSON-list field, so a term may contain a comma; matching ignores case and simple endings ("add" matches "added"); a multi-word term must be said in order. `pauseThresholdMs:` (200-5000, server default 700). `countLikeAsFiller:` (server default false). |
+| `PhonemesAsync(audio)`, `TranscribeAsync(audio)` | `fileName:` only. |
+| `G2PAsync(text)` | — |
+| `HealthAsync()` | Returns `HealthResult` for 200 and for 503 (`Status` is `loading` or `error`). |
 
-```csharp
-await lv.ScoreAsync("ship.wav", text: "ship");
-await lv.ScoreAsync(stream, text: "ship", fileName: "ship.wav");
-await lv.ScoreAsync(bytes, text: "ship");
-```
+Every method also takes a `CancellationToken`. `ScoreAsync`'s `scores`, `passScore` and `allowedErrors` come
+after `cancellationToken`, so pass them by name.
 
-## Other methods
+Old names still work: `mode: "gop"` / `"match"` (= `scores: true` / `false`, constants in `ScoreModes`),
+`gopThreshold:` (= `passScore`, without turning scores on) and `tolerance:` (= `allowedErrors`). Giving a new
+name and its old name with different values throws `ArgumentException` before any request.
 
-| Method | Endpoint | Returns |
-|---|---|---|
-| `PhonemesAsync(audio)` | `POST /v1/phonemes` | `PhonemesResult`: heard IPA, each symbol with start/end times |
-| `ScoreAsync(audio, text:, expectedIpa:, tolerance:, mode:, gopThreshold:)` | `POST /v1/score` | `ScoreResult` |
-| `ReadAsync(audio, passage, misreadThreshold:)` | `POST /v1/read` | `ReadResult` |
-| `ExplainAsync(audio, prompt:, keyTerms:, pauseThresholdMs:, countLikeAsFiller:)` | `POST /v1/explain` | `ExplainResult` |
-| `TranscribeAsync(audio)` | `POST /v1/transcribe` | `TranscribeResult`: word transcript and chunks |
-| `G2PAsync(text)` | `GET /v1/g2p` | `G2PResult`: the expected IPA the scorer compares against |
-| `HealthAsync()` | `GET /healthz` | `HealthResult`; returned for 200 and for 503 (`Status` is `loading` or `error`) |
+`ExplainAsync` returns the child's exact words (`Words`, each with `Start`, `End`, `Confidence` (may be
+`null`), `Filler`, `FillerBefore`, `TimingEstimated`), `Timing` (speaking rate and every pause),
+`Fillers`, `SelfCorrections` (`repeat` or `restart`), `KeyTerms` (whether and when each was said),
+`LowConfidenceWords` and `Flags`. Indexes such as `Pause.AfterWord` point into `Words`. These describe how
+the child spoke, not whether the explanation is right.
 
-```csharp
-var heard = await lv.PhonemesAsync("ship.wav");
-Console.WriteLine(heard.HeardIpa);
-
-var ipa = await lv.G2PAsync("ship red");
-Console.WriteLine(ipa.ExpectedIpa);
-
-var health = await lv.HealthAsync();
-Console.WriteLine($"{health.Status}, word service {health.WordService}");
-```
+### Results and usage
 
 Every result has a `Raw` property (`JsonElement`) with the whole response, including fields newer than this
 SDK. Keyed calls also return `Usage`: tier, this call's billed seconds, rate and cost, `MinutesUsed`
 (`MinutesUsedPeriod` is `lifetime` on Free, `calendar_month` on Pay as you go and Custom), and
 `MinutesRemaining`. Every plan is prepaid, Custom included, so `MinutesRemaining` is always a number;
-`NextExpiry` (YYYY-MM-DD) is set on any tier when some minutes have an expiry date. `RateUsdPerMinute`
-is the rate actually paid for the call and can be a blended value such as `0.04333`.
+`NextExpiry` (YYYY-MM-DD) is set on any tier when some minutes have an expiry date. `RateUsdPerMinute` is the
+rate actually paid for the call and can be a blended value such as `0.04333`.
 
-## Configuration
+### Configuration
 
 ```csharp
 using var lv = new LittleVoiceClient(new LittleVoiceClientOptions
@@ -157,15 +127,15 @@ using var lv = new LittleVoiceClient(new LittleVoiceClientOptions
 | `MaxRetries` | 2 | Up to 3 attempts in all. |
 | `HttpClient` | created and owned by the client | Pass one from `IHttpClientFactory`; the SDK won't dispose it. Its own `Timeout` also applies. |
 
-`LittleVoiceClient` is thread-safe; create one and reuse it. Disposing it disposes the `HttpClient` only if
-the SDK created it.
+`new LittleVoiceClient("lv_live_...")` sets just the key. `LittleVoiceClient` is thread-safe; create one and
+reuse it. Disposing it disposes the `HttpClient` only if the SDK created it.
 
-## Errors and retries
+### Errors and retries
 
 Everything the SDK throws (apart from argument errors) derives from `LittleVoiceException`:
 
 ```
-LittleVoiceException
+LittleVoiceException                 also: an audio URL couldn't be downloaded
 ├── ApiConnectionException          no HTTP response (DNS, refused, reset)
 │   └── ApiTimeoutException         an attempt took longer than Timeout
 └── ApiException                    non-2xx: StatusCode, Code, Message, DocsUrl, BuyUrl, RetryAfter, Usage, Body
@@ -181,14 +151,14 @@ LittleVoiceException
 never retried; send the account holder to `BuyUrl`.
 
 The SDK also retries connection errors, timeouts and HTTP 408, 502, 503 and 504, waiting
-`min(0.5 × 2^attempt, 8)` seconds with ±25% jitter unless the server sent `Retry-After`. Other 4xx and
-500 are not retried. Failed calls are never billed, so retries are safe. Audio is buffered once and re-sent on
+`min(0.5 × 2^attempt, 8)` seconds with ±25% jitter unless the server sent `Retry-After`. Other 4xx and 500
+are not retried. Failed calls are never billed, so retries are safe. Audio is buffered once and re-sent on
 each attempt.
 
 ```csharp
 try
 {
-    var result = await lv.ScoreAsync("ship.wav", text: "ship");
+    var result = await lv.ScoreAsync("ship.wav", "ship");
 }
 catch (RateLimitException e) when (e.Code == ErrorCodes.DailyPassageLimit)
 {
@@ -208,14 +178,14 @@ catch (ApiConnectionException e)
 }
 ```
 
-## Named values
+### Named values
 
-Fields with a fixed set of values are plain strings, so a value a newer server adds never breaks
-parsing. Compare them with these constants (and treat anything else as unknown):
+Fields with a fixed set of values are plain strings, so a value a newer server adds never breaks parsing.
+Compare them with these constants (and treat anything else as unknown):
 
 | Class | Values of |
 |---|---|
-| `ScoreModes` | the `mode` you pass to `ScoreAsync`, and `ScoreResult.Mode` |
+| `ScoreModes` | the old `mode` option, and `ScoreResult.Mode` (`gop` with scores, `match` without) |
 | `ReadWordResults` | `ReadWord.Result`: `Correct`, `Substitution`, `Omission`, `SelfCorrection`, `NotReached`, `PossibleMisread` |
 | `InsertionTypes` | `Insertion.Type`: `Insertion`, `Repetition` |
 | `ReadFlags` | `ReadResult.Flags`, e.g. `NoisyAudio`, `PossibleMisread`, `NoTiming` |
@@ -227,14 +197,13 @@ parsing. Compare them with these constants (and treat anything else as unknown):
 | `ErrorCodes` | `ApiException.Code`, e.g. `NoSpeech`, `AudioTooLong`, `WordServiceUnavailable` |
 
 ```csharp
-var reading = await lv.ReadAsync("reading.webm", passage: "The horse ran to the barn.");
 foreach (var word in reading.Words.Where(w => w.Result != ReadWordResults.Correct))
     Console.WriteLine($"{word.Word}: {word.Result}");
 if (reading.Flags.Contains(ReadFlags.NoisyAudio))
     Console.WriteLine("The recording was noisy: check the result by ear.");
 ```
 
-## Local server
+### Local server
 
 A Little Voice server running locally needs no key:
 
@@ -244,16 +213,17 @@ using var lv = new LittleVoiceClient(new LittleVoiceClientOptions { BaseUrl = "h
 
 or set `LITTLEVOICE_BASE_URL=http://127.0.0.1:8080` and leave `LITTLEVOICE_API_KEY` unset.
 
-## Example
+### Example
 
-[`examples/Quickstart`](examples/Quickstart/Program.cs) scores a clip from the command line:
+[`examples/Quickstart`](examples/Quickstart/Program.cs) scores the bundled sample, or your own clip:
 
 ```sh
 export LITTLEVOICE_API_KEY=lv_live_...
+dotnet run --project examples/Quickstart
 dotnet run --project examples/Quickstart -- ship.wav "ship"
 ```
 
-## Development
+### Development
 
 ```sh
 dotnet build
@@ -261,6 +231,9 @@ dotnet test
 dotnet pack src/LittleVoice -c Release -o out
 ```
 
-The unit tests use a fake `HttpMessageHandler` and never touch the network. Live smoke tests run only when
-`LITTLEVOICE_LIVE_BASE_URL` is set (clip paths can be overridden with `LITTLEVOICE_LIVE_CLIP`); the read,
-explain and transcribe live tests also need `LITTLEVOICE_LIVE_READ=1` (clip: `LITTLEVOICE_LIVE_READ_CLIP`).
+The unit tests never touch the internet: most use a fake `HttpMessageHandler`, and the URL tests use a
+local HTTP server on 127.0.0.1. Live smoke tests run only when `LITTLEVOICE_LIVE_BASE_URL` is set (with
+`LITTLEVOICE_LIVE_API_KEY` for the hosted API); they use the bundled samples, and
+`LITTLEVOICE_LIVE_CLIP` / `LITTLEVOICE_LIVE_TEXT` override the word clip. The read, explain and transcribe
+live tests also need `LITTLEVOICE_LIVE_READ=1`. The sample recordings live in
+[`src/LittleVoice/Samples`](src/LittleVoice/Samples/README.md).

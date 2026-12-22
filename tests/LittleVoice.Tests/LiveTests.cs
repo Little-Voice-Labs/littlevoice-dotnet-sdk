@@ -29,21 +29,13 @@ public sealed class LiveReadFactAttribute : FactAttribute
 
 public class LiveTests
 {
-    private const string Passage =
-        "Sam has a big brown dog. The dog likes to run in the park. One day the dog ran after a red ball. " +
-        "Sam ran too, and they both fell in the grass.";
+    // The bundled samples by default; LITTLEVOICE_LIVE_CLIP (with LITTLEVOICE_LIVE_TEXT) overrides the word clip.
+    private static string? ClipPath => Environment.GetEnvironmentVariable("LITTLEVOICE_LIVE_CLIP") is { Length: > 0 } p ? p : null;
 
-    private static string Clip => Env("LITTLEVOICE_LIVE_CLIP",
-        "/Users/drewshoaf/lvl/littlevoice/tests/fixtures/clips/ship_red.wav");
+    private static string Text => Environment.GetEnvironmentVariable("LITTLEVOICE_LIVE_TEXT") is { Length: > 0 } t ? t
+        : ClipPath is null ? Samples.Word.Text : "ship red";
 
-    private static string ReadClip => Env("LITTLEVOICE_LIVE_READ_CLIP",
-        "/Users/drewshoaf/lvl/littlevoice/harness/sets/planted/short_errors.wav");
-
-    private static string Env(string name, string fallback)
-    {
-        var value = Environment.GetEnvironmentVariable(name);
-        return string.IsNullOrWhiteSpace(value) ? fallback : value;
-    }
+    private static byte[] Clip => ClipPath is { } p ? File.ReadAllBytes(p) : Samples.Word.Audio;
 
     private static LittleVoiceClient Client() => new(new LittleVoiceClientOptions
     {
@@ -64,7 +56,7 @@ public class LiveTests
     public async Task Phonemes()
     {
         using var lv = Client();
-        var r = await lv.PhonemesAsync(Clip);
+        var r = await lv.PhonemesAsync(Clip, "word.ogg");
         Assert.False(string.IsNullOrWhiteSpace(r.HeardIpa));
         Assert.NotEmpty(r.Symbols);
         Assert.True(r.DurationS > 0);
@@ -74,7 +66,7 @@ public class LiveTests
     public async Task ScoreMatch()
     {
         using var lv = Client();
-        var r = await lv.ScoreAsync(Clip, text: "ship red");
+        var r = await lv.ScoreAsync(Clip, Text);
         Assert.Equal("match", r.Mode);
         Assert.Equal(2, r.Words.Count);
         Assert.Equal("ship", r.Words[0].Word);
@@ -84,14 +76,27 @@ public class LiveTests
     }
 
     [LiveFact]
-    public async Task ScoreGop()
+    public async Task ScoreWithScores()
     {
         using var lv = Client();
-        var r = await lv.ScoreAsync(await File.ReadAllBytesAsync(Clip), text: "ship red", mode: "gop", gopThreshold: 50, fileName: "ship_red.wav");
+        var r = await lv.ScoreAsync(Clip, Text, scores: true, passScore: 50);
         Assert.Equal("gop", r.Mode);
         Assert.Equal(50, r.GopThreshold);
         Assert.Equal(2, r.Words.Count);
-        Assert.Contains(r.Words, w => w.PhoneScores.Count > 0 && w.Score is not null);
+        Assert.All(r.Words, w => Assert.True(w.PhoneScores.Count > 0 && w.Score is not null));
+        if (ClipPath is null)
+        {
+            Assert.All(r.Words, w => Assert.True(w.Correct, $"{w.Word} scored {w.Score}"));
+        }
+    }
+
+    [LiveFact]
+    public async Task ScoreOldAliases()
+    {
+        using var lv = Client();
+        var r = await lv.ScoreAsync(Clip, text: Text, mode: "gop", gopThreshold: 50, fileName: "word.ogg");
+        Assert.Equal("gop", r.Mode);
+        Assert.Equal(50, r.GopThreshold);
     }
 
     [LiveFact]
@@ -106,31 +111,28 @@ public class LiveTests
     }
 
     [LiveReadFact]
-    public async Task Read()
+    public async Task ReadFindsTheSampleSubstitution()
     {
         using var lv = Client();
-        await using var stream = File.OpenRead(ReadClip);
-        var r = await lv.ReadAsync(stream, Passage, fileName: Path.GetFileName(ReadClip));
-        Assert.Equal(33, r.PassageWords);
-        Assert.Equal(33, r.Words.Count);
-        Assert.Contains(r.Words, w => w.Result != "correct");
-        Assert.NotEmpty(r.Insertions);
+        var r = await lv.ReadAsync(Samples.Reading.Audio, Samples.Reading.Passage, fileName: Samples.Reading.FileName);
+        Assert.Equal(r.PassageWords, r.Words.Count);
+        var mat = Assert.Single(r.Words, w => w.Result == ReadWordResults.Substitution);
+        Assert.Equal("mat", mat.Word.Trim('.').ToLowerInvariant());
+        Assert.Equal("hat", mat.Said?.Trim('.').ToLowerInvariant());
         Assert.NotNull(r.WordsCorrectPerMinute);
     }
 
     [LiveReadFact]
-    public async Task Explain()
+    public async Task ExplainFindsTheSampleKeyTerms()
     {
         using var lv = Client();
-        var r = await lv.ExplainAsync(ReadClip, prompt: "Tell me about Sam and the dog.",
-            keyTerms: new[] { "dog", "park", "regroup" }, pauseThresholdMs: 700, countLikeAsFiller: false);
-        Assert.Contains("dog", r.Transcript, StringComparison.OrdinalIgnoreCase);
+        var e = Samples.Explanation;
+        var r = await lv.ExplainAsync(e.Audio, e.Prompt, e.KeyTerms, pauseThresholdMs: 700, countLikeAsFiller: false);
         Assert.NotEmpty(r.Words);
         Assert.Equal(700, r.Timing.PauseThresholdMs);
-        Assert.Equal(new[] { "dog", "park", "regroup" }, r.KeyTerms.Select(k => k.Term));
-        Assert.True(r.KeyTerms[0].Said);
-        Assert.False(r.KeyTerms[2].Said);
-        Assert.Equal("Tell me about Sam and the dog.", r.Prompt);
+        Assert.Equal(e.KeyTerms, r.KeyTerms.Select(k => k.Term));
+        Assert.All(r.KeyTerms, k => Assert.True(k.Said, k.Term));
+        Assert.Equal(e.Prompt, r.Prompt);
         Assert.NotEmpty(r.Notes);
     }
 
@@ -138,8 +140,8 @@ public class LiveTests
     public async Task Transcribe()
     {
         using var lv = Client();
-        var r = await lv.TranscribeAsync(ReadClip);
-        Assert.Contains("Sam has a big dog", r.Text);
+        var r = await lv.TranscribeAsync(Samples.Reading.Audio);
+        Assert.Contains("sunny day", r.Text, StringComparison.OrdinalIgnoreCase);
         Assert.NotEmpty(r.Chunks);
     }
 }

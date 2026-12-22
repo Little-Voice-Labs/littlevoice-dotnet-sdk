@@ -1,5 +1,6 @@
 using System;
 using System.Collections.Generic;
+using System.ComponentModel;
 using System.Globalization;
 using System.IO;
 using System.Net.Http;
@@ -125,14 +126,58 @@ namespace LittleVoice
             return SendAsync<G2PResult>(() => new HttpRequestMessage(HttpMethod.Get, url), false, cancellationToken);
         }
 
+        // ---- audio inputs ------------------------------------------------------------------
+        //
+        // Every audio method takes a string (a file path, or an http(s):// URL), a Uri, a Stream or a byte[].
+        // A URL is downloaded once, before the API request, without the API key or any Little Voice header.
+
+        /// <summary>True when <paramref name="pathOrUrl"/> starts with http:// or https:// (any case).</summary>
+        internal static bool IsUrl(string? pathOrUrl)
+            => pathOrUrl is not null
+               && (pathOrUrl.StartsWith("http://", StringComparison.OrdinalIgnoreCase)
+                   || pathOrUrl.StartsWith("https://", StringComparison.OrdinalIgnoreCase));
+
+        private AudioSource FromPathOrUrl(string pathOrUrl, string? fileName)
+        {
+            if (IsUrl(pathOrUrl))
+            {
+                if (!Uri.TryCreate(pathOrUrl.Trim(), UriKind.Absolute, out var uri))
+                {
+                    throw new ArgumentException($"Not a valid URL: {pathOrUrl}", "path");
+                }
+                return FromUrl(uri, fileName);
+            }
+            return AudioSource.FromPath(pathOrUrl, fileName);
+        }
+
+        private AudioSource FromUrl(Uri url, string? fileName)
+        {
+            if (url is null)
+            {
+                throw new ArgumentNullException(nameof(url));
+            }
+            if (!url.IsAbsoluteUri || (url.Scheme != Uri.UriSchemeHttp && url.Scheme != Uri.UriSchemeHttps))
+            {
+                throw new ArgumentException("url must be an absolute http:// or https:// address.", nameof(url));
+            }
+            return AudioSource.FromUrl(_http, _timeout, url, fileName);
+        }
+
         // ---- phonemes ----------------------------------------------------------------------
 
         /// <summary><c>POST /v1/phonemes</c>: the IPA heard, with each symbol's timing.</summary>
-        /// <param name="path">Path of an audio file (WAV, FLAC, MP3, M4A, OGG or WebM).</param>
-        /// <param name="fileName">Upload file name; default the file's own name. Only its last part is sent.</param>
+        /// <param name="path">Path of an audio file (WAV, FLAC, MP3, M4A, OGG or WebM), or an http(s):// URL to download it from.</param>
+        /// <param name="fileName">Upload file name; default the file's own name (or the URL's last segment). Only its last part is sent.</param>
         /// <param name="cancellationToken">Cancels the call.</param>
         public Task<PhonemesResult> PhonemesAsync(string path, string? fileName = null, CancellationToken cancellationToken = default)
-            => LoadAndPostAsync<PhonemesResult>("/v1/phonemes", AudioSource.FromPath(path, fileName), NoFields(), cancellationToken);
+            => LoadAndPostAsync<PhonemesResult>("/v1/phonemes", FromPathOrUrl(path, fileName), NoFields(), cancellationToken);
+
+        /// <summary><c>POST /v1/phonemes</c>: the IPA heard, with each symbol's timing.</summary>
+        /// <param name="url">An http(s) URL to download the audio from (no API key is sent to it).</param>
+        /// <param name="fileName">Upload file name; default the URL's last path segment, else "audio".</param>
+        /// <param name="cancellationToken">Cancels the call.</param>
+        public Task<PhonemesResult> PhonemesAsync(Uri url, string? fileName = null, CancellationToken cancellationToken = default)
+            => LoadAndPostAsync<PhonemesResult>("/v1/phonemes", FromUrl(url, fileName), NoFields(), cancellationToken);
 
         /// <summary><c>POST /v1/phonemes</c>: the IPA heard, with each symbol's timing.</summary>
         /// <param name="audio">Audio stream; read to the end (not disposed).</param>
@@ -149,69 +194,200 @@ namespace LittleVoice
             => LoadAndPostAsync<PhonemesResult>("/v1/phonemes", AudioSource.FromBytes(audio, fileName), NoFields(), cancellationToken);
 
         // ---- score -------------------------------------------------------------------------
+        //
+        // scores / passScore / allowedErrors come after cancellationToken so that every existing call,
+        // positional or named, still compiles and means the same thing. The pre-0.2 signatures stay
+        // (hidden) below so code compiled against them keeps binding.
 
         /// <summary><c>POST /v1/score</c>: expected vs heard sounds, per-word results and phone error rate.</summary>
-        /// <param name="path">Path of an audio file.</param>
+        /// <param name="path">Path of an audio file, or an http(s):// URL to download it from.</param>
         /// <param name="text">Words the child was meant to say. Give this or <paramref name="expectedIpa"/>.</param>
         /// <param name="expectedIpa">Expected IPA; overrides the text lookup.</param>
-        /// <param name="tolerance">Errors allowed per word before it is marked wrong (0 or more).</param>
-        /// <param name="mode"><see cref="ScoreModes.Match"/> (server default) or <see cref="ScoreModes.Gop"/> (adds 0-100 scores per word and sound).</param>
-        /// <param name="gopThreshold">gop mode: a word scoring at least this (0 &lt; x &lt;= 100) is correct.</param>
-        /// <param name="fileName">Upload file name; default the file's own name. Only its last part is sent.</param>
+        /// <param name="tolerance">Old name for <paramref name="allowedErrors"/>.</param>
+        /// <param name="mode">Old form of <paramref name="scores"/>: <see cref="ScoreModes.Gop"/> is scores on, <see cref="ScoreModes.Match"/> off.</param>
+        /// <param name="gopThreshold">Old name for <paramref name="passScore"/> (doesn't turn scores on by itself).</param>
+        /// <param name="fileName">Upload file name; default the file's own name (or the URL's last segment). Only its last part is sent.</param>
         /// <param name="cancellationToken">Cancels the call.</param>
+        /// <param name="scores">True adds a 0-100 score per word and per sound, and <c>SoundedLike</c>.</param>
+        /// <param name="passScore">With scores: a word scoring at least this (0 &lt; x &lt;= 100, server default 50) is correct. Turns scores on.</param>
+        /// <param name="allowedErrors">Without scores: sound errors allowed per word before it is marked wrong (0 or more, server default 0).</param>
         public Task<ScoreResult> ScoreAsync(string path, string? text = null, string? expectedIpa = null,
             int? tolerance = null, string? mode = null, double? gopThreshold = null, string? fileName = null,
-            CancellationToken cancellationToken = default)
-            => ScoreCoreAsync(() => AudioSource.FromPath(path, fileName), text, expectedIpa, tolerance, mode, gopThreshold, cancellationToken);
+            CancellationToken cancellationToken = default, bool? scores = null, double? passScore = null, int? allowedErrors = null)
+            => ScoreCoreAsync(() => FromPathOrUrl(path, fileName), text, expectedIpa, tolerance, mode, gopThreshold,
+                scores, passScore, allowedErrors, cancellationToken);
+
+        /// <summary><c>POST /v1/score</c>: expected vs heard sounds, per-word results and phone error rate.</summary>
+        /// <param name="url">An http(s) URL to download the audio from (no API key is sent to it).</param>
+        /// <param name="text">Words the child was meant to say. Give this or <paramref name="expectedIpa"/>.</param>
+        /// <param name="expectedIpa">Expected IPA; overrides the text lookup.</param>
+        /// <param name="tolerance">Old name for <paramref name="allowedErrors"/>.</param>
+        /// <param name="mode">Old form of <paramref name="scores"/>.</param>
+        /// <param name="gopThreshold">Old name for <paramref name="passScore"/>.</param>
+        /// <param name="fileName">Upload file name; default the URL's last path segment, else "audio".</param>
+        /// <param name="cancellationToken">Cancels the call.</param>
+        /// <param name="scores">True adds a 0-100 score per word and per sound, and <c>SoundedLike</c>.</param>
+        /// <param name="passScore">With scores: a word scoring at least this (0 &lt; x &lt;= 100, server default 50) is correct. Turns scores on.</param>
+        /// <param name="allowedErrors">Without scores: sound errors allowed per word before it is marked wrong (0 or more, server default 0).</param>
+        public Task<ScoreResult> ScoreAsync(Uri url, string? text = null, string? expectedIpa = null,
+            int? tolerance = null, string? mode = null, double? gopThreshold = null, string? fileName = null,
+            CancellationToken cancellationToken = default, bool? scores = null, double? passScore = null, int? allowedErrors = null)
+            => ScoreCoreAsync(() => FromUrl(url, fileName), text, expectedIpa, tolerance, mode, gopThreshold,
+                scores, passScore, allowedErrors, cancellationToken);
 
         /// <summary><c>POST /v1/score</c>: expected vs heard sounds, per-word results and phone error rate.</summary>
         /// <param name="audio">Audio stream; read to the end (not disposed).</param>
         /// <param name="text">Words the child was meant to say. Give this or <paramref name="expectedIpa"/>.</param>
         /// <param name="expectedIpa">Expected IPA; overrides the text lookup.</param>
-        /// <param name="tolerance">Errors allowed per word before it is marked wrong (0 or more).</param>
-        /// <param name="mode"><see cref="ScoreModes.Match"/> (server default) or <see cref="ScoreModes.Gop"/>.</param>
-        /// <param name="gopThreshold">gop mode: a word scoring at least this (0 &lt; x &lt;= 100) is correct.</param>
+        /// <param name="tolerance">Old name for <paramref name="allowedErrors"/>.</param>
+        /// <param name="mode">Old form of <paramref name="scores"/>.</param>
+        /// <param name="gopThreshold">Old name for <paramref name="passScore"/>.</param>
         /// <param name="fileName">Upload file name; default "audio".</param>
         /// <param name="cancellationToken">Cancels the call.</param>
+        /// <param name="scores">True adds a 0-100 score per word and per sound, and <c>SoundedLike</c>.</param>
+        /// <param name="passScore">With scores: a word scoring at least this (0 &lt; x &lt;= 100, server default 50) is correct. Turns scores on.</param>
+        /// <param name="allowedErrors">Without scores: sound errors allowed per word before it is marked wrong (0 or more, server default 0).</param>
         public Task<ScoreResult> ScoreAsync(Stream audio, string? text = null, string? expectedIpa = null,
             int? tolerance = null, string? mode = null, double? gopThreshold = null, string? fileName = null,
-            CancellationToken cancellationToken = default)
-            => ScoreCoreAsync(() => AudioSource.FromStream(audio, fileName), text, expectedIpa, tolerance, mode, gopThreshold, cancellationToken);
+            CancellationToken cancellationToken = default, bool? scores = null, double? passScore = null, int? allowedErrors = null)
+            => ScoreCoreAsync(() => AudioSource.FromStream(audio, fileName), text, expectedIpa, tolerance, mode, gopThreshold,
+                scores, passScore, allowedErrors, cancellationToken);
 
         /// <summary><c>POST /v1/score</c>: expected vs heard sounds, per-word results and phone error rate.</summary>
         /// <param name="audio">Audio bytes.</param>
         /// <param name="text">Words the child was meant to say. Give this or <paramref name="expectedIpa"/>.</param>
         /// <param name="expectedIpa">Expected IPA; overrides the text lookup.</param>
-        /// <param name="tolerance">Errors allowed per word before it is marked wrong (0 or more).</param>
-        /// <param name="mode"><see cref="ScoreModes.Match"/> (server default) or <see cref="ScoreModes.Gop"/>.</param>
-        /// <param name="gopThreshold">gop mode: a word scoring at least this (0 &lt; x &lt;= 100) is correct.</param>
+        /// <param name="tolerance">Old name for <paramref name="allowedErrors"/>.</param>
+        /// <param name="mode">Old form of <paramref name="scores"/>.</param>
+        /// <param name="gopThreshold">Old name for <paramref name="passScore"/>.</param>
         /// <param name="fileName">Upload file name; default "audio".</param>
         /// <param name="cancellationToken">Cancels the call.</param>
+        /// <param name="scores">True adds a 0-100 score per word and per sound, and <c>SoundedLike</c>.</param>
+        /// <param name="passScore">With scores: a word scoring at least this (0 &lt; x &lt;= 100, server default 50) is correct. Turns scores on.</param>
+        /// <param name="allowedErrors">Without scores: sound errors allowed per word before it is marked wrong (0 or more, server default 0).</param>
         public Task<ScoreResult> ScoreAsync(byte[] audio, string? text = null, string? expectedIpa = null,
             int? tolerance = null, string? mode = null, double? gopThreshold = null, string? fileName = null,
-            CancellationToken cancellationToken = default)
-            => ScoreCoreAsync(() => AudioSource.FromBytes(audio, fileName), text, expectedIpa, tolerance, mode, gopThreshold, cancellationToken);
+            CancellationToken cancellationToken = default, bool? scores = null, double? passScore = null, int? allowedErrors = null)
+            => ScoreCoreAsync(() => AudioSource.FromBytes(audio, fileName), text, expectedIpa, tolerance, mode, gopThreshold,
+                scores, passScore, allowedErrors, cancellationToken);
+
+        // The 0.1 signatures, kept for binary compatibility. They have no defaults, so source calls bind
+        // to the overloads above unless they pass all eight arguments, which mean the same thing here.
+
+        /// <summary>Binary-compatibility overload; use the overload with <c>scores</c>.</summary>
+        /// <param name="path">Path or http(s) URL.</param>
+        /// <param name="text">Words.</param>
+        /// <param name="expectedIpa">Expected IPA.</param>
+        /// <param name="tolerance">Errors allowed per word.</param>
+        /// <param name="mode">match or gop.</param>
+        /// <param name="gopThreshold">gop pass score.</param>
+        /// <param name="fileName">Upload file name.</param>
+        /// <param name="cancellationToken">Cancels the call.</param>
+        [EditorBrowsable(EditorBrowsableState.Never)]
+        public Task<ScoreResult> ScoreAsync(string path, string? text, string? expectedIpa, int? tolerance, string? mode,
+            double? gopThreshold, string? fileName, CancellationToken cancellationToken)
+            => ScoreAsync(path, text, expectedIpa, tolerance, mode, gopThreshold, fileName, cancellationToken, null, null, null);
+
+        /// <summary>Binary-compatibility overload; use the overload with <c>scores</c>.</summary>
+        /// <param name="audio">Audio stream.</param>
+        /// <param name="text">Words.</param>
+        /// <param name="expectedIpa">Expected IPA.</param>
+        /// <param name="tolerance">Errors allowed per word.</param>
+        /// <param name="mode">match or gop.</param>
+        /// <param name="gopThreshold">gop pass score.</param>
+        /// <param name="fileName">Upload file name.</param>
+        /// <param name="cancellationToken">Cancels the call.</param>
+        [EditorBrowsable(EditorBrowsableState.Never)]
+        public Task<ScoreResult> ScoreAsync(Stream audio, string? text, string? expectedIpa, int? tolerance, string? mode,
+            double? gopThreshold, string? fileName, CancellationToken cancellationToken)
+            => ScoreAsync(audio, text, expectedIpa, tolerance, mode, gopThreshold, fileName, cancellationToken, null, null, null);
+
+        /// <summary>Binary-compatibility overload; use the overload with <c>scores</c>.</summary>
+        /// <param name="audio">Audio bytes.</param>
+        /// <param name="text">Words.</param>
+        /// <param name="expectedIpa">Expected IPA.</param>
+        /// <param name="tolerance">Errors allowed per word.</param>
+        /// <param name="mode">match or gop.</param>
+        /// <param name="gopThreshold">gop pass score.</param>
+        /// <param name="fileName">Upload file name.</param>
+        /// <param name="cancellationToken">Cancels the call.</param>
+        [EditorBrowsable(EditorBrowsableState.Never)]
+        public Task<ScoreResult> ScoreAsync(byte[] audio, string? text, string? expectedIpa, int? tolerance, string? mode,
+            double? gopThreshold, string? fileName, CancellationToken cancellationToken)
+            => ScoreAsync(audio, text, expectedIpa, tolerance, mode, gopThreshold, fileName, cancellationToken, null, null, null);
+
+        /// <summary>
+        /// Merges the plain option names with their old aliases. Throws <see cref="ArgumentException"/> when a new
+        /// name and its alias disagree, or when <paramref name="passScore"/> is given with scores explicitly off.
+        /// </summary>
+        internal static (string? Mode, double? Threshold, int? Tolerance) ResolveScoreOptions(
+            string? mode, double? gopThreshold, int? tolerance, bool? scores, double? passScore, int? allowedErrors)
+        {
+            if (mode is not null && string.IsNullOrWhiteSpace(mode))
+            {
+                throw new ArgumentException("mode must be \"match\" or \"gop\".", nameof(mode));
+            }
+            var effectiveMode = mode;
+            if (scores is bool s)
+            {
+                var wanted = s ? ScoreModes.Gop : ScoreModes.Match;
+                if (mode is not null && !string.Equals(mode.Trim(), wanted, StringComparison.OrdinalIgnoreCase))
+                {
+                    throw new ArgumentException(
+                        $"scores: {(s ? "true" : "false")} conflicts with mode: \"{mode}\". Give only scores.", nameof(scores));
+                }
+                effectiveMode = wanted;
+            }
+            if (passScore is double p && gopThreshold is double g && p != g)
+            {
+                throw new ArgumentException(
+                    $"passScore ({FormatNumber(p)}) conflicts with gopThreshold ({FormatNumber(g)}); gopThreshold is its old name. Give only passScore.",
+                    nameof(passScore));
+            }
+            if (allowedErrors is int a && tolerance is int t && a != t)
+            {
+                throw new ArgumentException(
+                    $"allowedErrors ({a}) conflicts with tolerance ({t}); tolerance is its old name. Give only allowedErrors.",
+                    nameof(allowedErrors));
+            }
+            if (passScore is not null)
+            {
+                // A pass score only means something with scores, so it turns them on, unless they were turned off.
+                if (effectiveMode is not null && string.Equals(effectiveMode.Trim(), ScoreModes.Match, StringComparison.OrdinalIgnoreCase))
+                {
+                    throw new ArgumentException("passScore needs scores; it can't be used with scores: false (mode \"match\").", nameof(passScore));
+                }
+                effectiveMode ??= ScoreModes.Gop;
+            }
+            return (effectiveMode, passScore ?? gopThreshold, allowedErrors ?? tolerance);
+        }
 
         private Task<ScoreResult> ScoreCoreAsync(Func<AudioSource> source, string? text, string? expectedIpa,
-            int? tolerance, string? mode, double? gopThreshold, CancellationToken ct)
+            int? tolerance, string? mode, double? gopThreshold, bool? scores, double? passScore, int? allowedErrors,
+            CancellationToken ct)
         {
             // Validate before reading the audio or sending anything.
             if (string.IsNullOrWhiteSpace(text) && string.IsNullOrWhiteSpace(expectedIpa))
             {
                 throw new ArgumentException("Give text or expectedIpa.", nameof(text));
             }
+            if (allowedErrors is < 0)
+            {
+                throw new ArgumentOutOfRangeException(nameof(allowedErrors), allowedErrors, "allowedErrors must be 0 or more.");
+            }
             if (tolerance is < 0)
             {
                 throw new ArgumentOutOfRangeException(nameof(tolerance), tolerance, "tolerance must be 0 or more.");
             }
-            if (mode is not null && string.IsNullOrWhiteSpace(mode))
+            if (passScore is double ps && !(ps > 0 && ps <= 100))
             {
-                throw new ArgumentException("mode must be \"match\" or \"gop\".", nameof(mode));
+                throw new ArgumentOutOfRangeException(nameof(passScore), passScore, "passScore must be above 0 and at most 100.");
             }
             if (gopThreshold is double g && !(g > 0 && g <= 100))
             {
                 throw new ArgumentOutOfRangeException(nameof(gopThreshold), gopThreshold, "gopThreshold must be above 0 and at most 100.");
             }
+            var (wireMode, threshold, errors) = ResolveScoreOptions(mode, gopThreshold, tolerance, scores, passScore, allowedErrors);
 
             var fields = NoFields();
             if (text is not null)
@@ -222,15 +398,15 @@ namespace LittleVoice
             {
                 fields.Add(new("expected_ipa", expectedIpa));
             }
-            if (tolerance is int t)
+            if (errors is int t)
             {
                 fields.Add(new("tolerance", t.ToString(CultureInfo.InvariantCulture)));
             }
-            if (mode is not null)
+            if (wireMode is not null)
             {
-                fields.Add(new("mode", mode));
+                fields.Add(new("mode", wireMode));
             }
-            if (gopThreshold is double gt)
+            if (threshold is double gt)
             {
                 fields.Add(new("gop_threshold", FormatNumber(gt)));
             }
@@ -240,14 +416,24 @@ namespace LittleVoice
         // ---- read --------------------------------------------------------------------------
 
         /// <summary><c>POST /v1/read</c>: a passage reading, with per-word results, accuracy and words correct per minute.</summary>
-        /// <param name="path">Path of an audio file (up to 2 minutes).</param>
+        /// <param name="path">Path of an audio file (up to 2 minutes), or an http(s):// URL to download it from.</param>
         /// <param name="passage">The passage the child read.</param>
         /// <param name="misreadThreshold">Score (0 &lt; x &lt;= 100) below which a correct word is flagged possible_misread.</param>
-        /// <param name="fileName">Upload file name; default the file's own name. Only its last part is sent.</param>
+        /// <param name="fileName">Upload file name; default the file's own name (or the URL's last segment). Only its last part is sent.</param>
         /// <param name="cancellationToken">Cancels the call.</param>
         public Task<ReadResult> ReadAsync(string path, string passage, double? misreadThreshold = null,
             string? fileName = null, CancellationToken cancellationToken = default)
-            => ReadCoreAsync(() => AudioSource.FromPath(path, fileName), passage, misreadThreshold, cancellationToken);
+            => ReadCoreAsync(() => FromPathOrUrl(path, fileName), passage, misreadThreshold, cancellationToken);
+
+        /// <summary><c>POST /v1/read</c>: a passage reading, with per-word results, accuracy and words correct per minute.</summary>
+        /// <param name="url">An http(s) URL to download the audio from (no API key is sent to it).</param>
+        /// <param name="passage">The passage the child read.</param>
+        /// <param name="misreadThreshold">Score (0 &lt; x &lt;= 100) below which a correct word is flagged possible_misread.</param>
+        /// <param name="fileName">Upload file name; default the URL's last path segment, else "audio".</param>
+        /// <param name="cancellationToken">Cancels the call.</param>
+        public Task<ReadResult> ReadAsync(Uri url, string passage, double? misreadThreshold = null,
+            string? fileName = null, CancellationToken cancellationToken = default)
+            => ReadCoreAsync(() => FromUrl(url, fileName), passage, misreadThreshold, cancellationToken);
 
         /// <summary><c>POST /v1/read</c>: a passage reading, with per-word results, accuracy and words correct per minute.</summary>
         /// <param name="audio">Audio stream; read to the end (not disposed).</param>
@@ -294,7 +480,7 @@ namespace LittleVoice
         /// <c>POST /v1/explain</c>: a child explaining their thinking. Returns their exact words with timings,
         /// pauses, fillers, self-corrections, key terms and word confidence. Features, not scores.
         /// </summary>
-        /// <param name="path">Path of an audio file (up to 2 minutes).</param>
+        /// <param name="path">Path of an audio file (up to 2 minutes), or an http(s):// URL to download it from.</param>
         /// <param name="prompt">The question the child was asked (at most 2000 characters). Returned as
         /// <see cref="ExplainResult.Prompt"/>; never used for transcription.</param>
         /// <param name="keyTerms">Words or short phrases to look for (at most 50, each at most 6 words / 60
@@ -306,7 +492,25 @@ namespace LittleVoice
         public Task<ExplainResult> ExplainAsync(string path, string? prompt = null, IEnumerable<string>? keyTerms = null,
             int? pauseThresholdMs = null, bool? countLikeAsFiller = null, string? fileName = null,
             CancellationToken cancellationToken = default)
-            => ExplainCoreAsync(() => AudioSource.FromPath(path, fileName), prompt, keyTerms, pauseThresholdMs, countLikeAsFiller, cancellationToken);
+            => ExplainCoreAsync(() => FromPathOrUrl(path, fileName), prompt, keyTerms, pauseThresholdMs, countLikeAsFiller, cancellationToken);
+
+        /// <summary>
+        /// <c>POST /v1/explain</c>: a child explaining their thinking. Returns their exact words with timings,
+        /// pauses, fillers, self-corrections, key terms and word confidence. Features, not scores.
+        /// </summary>
+        /// <param name="url">An http(s) URL to download the audio from (no API key is sent to it).</param>
+        /// <param name="prompt">The question the child was asked (at most 2000 characters). Returned as
+        /// <see cref="ExplainResult.Prompt"/>; never used for transcription.</param>
+        /// <param name="keyTerms">Words or short phrases to look for (at most 50, each at most 6 words / 60
+        /// characters). Sent as one form field holding a JSON list, so a term may contain a comma.</param>
+        /// <param name="pauseThresholdMs">Shortest silence counted as a pause, 200-5000 ms (server default 700).</param>
+        /// <param name="countLikeAsFiller">Count "like" as a filler (server default false).</param>
+        /// <param name="fileName">Upload file name; default the URL's last path segment, else "audio".</param>
+        /// <param name="cancellationToken">Cancels the call.</param>
+        public Task<ExplainResult> ExplainAsync(Uri url, string? prompt = null, IEnumerable<string>? keyTerms = null,
+            int? pauseThresholdMs = null, bool? countLikeAsFiller = null, string? fileName = null,
+            CancellationToken cancellationToken = default)
+            => ExplainCoreAsync(() => FromUrl(url, fileName), prompt, keyTerms, pauseThresholdMs, countLikeAsFiller, cancellationToken);
 
         /// <summary>
         /// <c>POST /v1/explain</c>: a child explaining their thinking. Returns their exact words with timings,
@@ -390,11 +594,18 @@ namespace LittleVoice
         // ---- transcribe --------------------------------------------------------------------
 
         /// <summary><c>POST /v1/transcribe</c>: word transcript from the word model.</summary>
-        /// <param name="path">Path of an audio file.</param>
-        /// <param name="fileName">Upload file name; default the file's own name. Only its last part is sent.</param>
+        /// <param name="path">Path of an audio file, or an http(s):// URL to download it from.</param>
+        /// <param name="fileName">Upload file name; default the file's own name (or the URL's last segment). Only its last part is sent.</param>
         /// <param name="cancellationToken">Cancels the call.</param>
         public Task<TranscribeResult> TranscribeAsync(string path, string? fileName = null, CancellationToken cancellationToken = default)
-            => LoadAndPostAsync<TranscribeResult>("/v1/transcribe", AudioSource.FromPath(path, fileName), NoFields(), cancellationToken);
+            => LoadAndPostAsync<TranscribeResult>("/v1/transcribe", FromPathOrUrl(path, fileName), NoFields(), cancellationToken);
+
+        /// <summary><c>POST /v1/transcribe</c>: word transcript from the word model.</summary>
+        /// <param name="url">An http(s) URL to download the audio from (no API key is sent to it).</param>
+        /// <param name="fileName">Upload file name; default the URL's last path segment, else "audio".</param>
+        /// <param name="cancellationToken">Cancels the call.</param>
+        public Task<TranscribeResult> TranscribeAsync(Uri url, string? fileName = null, CancellationToken cancellationToken = default)
+            => LoadAndPostAsync<TranscribeResult>("/v1/transcribe", FromUrl(url, fileName), NoFields(), cancellationToken);
 
         /// <summary><c>POST /v1/transcribe</c>: word transcript from the word model.</summary>
         /// <param name="audio">Audio stream; read to the end (not disposed).</param>

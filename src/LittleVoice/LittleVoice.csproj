@@ -24,6 +24,11 @@
   </ItemGroup>
 
   <ItemGroup>
+    <!-- Bundled sample recordings (see Samples/README.md), read by Samples.cs. -->
+    <EmbeddedResource Include="Samples\*.ogg" LogicalName="LittleVoice.Samples.%(Filename)%(Extension)" />
+  </ItemGroup>
+
+  <ItemGroup>
     <InternalsVisibleTo Include="LittleVoice.Tests" />
   </ItemGroup>
 
