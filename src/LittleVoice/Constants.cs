@@ -113,6 +113,17 @@ namespace LittleVoice
         public const string Error = "error";
     }
 
+    /// <summary>Values of <see cref="WarmupResult.Status"/>.</summary>
+    public static class WarmupStatuses
+    {
+        /// <summary>The word model is starting in the background.</summary>
+        public const string Warming = "warming";
+        /// <summary>The word model is already warm.</summary>
+        public const string Warm = "warm";
+        /// <summary>This server has no word model to warm; nothing was done.</summary>
+        public const string Skipped = "skipped";
+    }
+
     /// <summary>Values of <see cref="HealthResult.WordService"/>: whether reading and transcription are available.</summary>
     public static class WordServiceStatuses
     {

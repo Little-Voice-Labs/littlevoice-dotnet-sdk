@@ -40,6 +40,9 @@ public class ConstantsTests
             new[] { AlignmentOpTypes.Match, AlignmentOpTypes.Substitution, AlignmentOpTypes.Deletion, AlignmentOpTypes.Insertion });
         Assert.Equal(new[] { "ok", "loading", "error" }, new[] { HealthStatuses.Ok, HealthStatuses.Loading, HealthStatuses.Error });
         Assert.Equal(
+            new[] { "warming", "warm", "skipped" },
+            new[] { WarmupStatuses.Warming, WarmupStatuses.Warm, WarmupStatuses.Skipped });
+        Assert.Equal(
             new[] { "up", "down", "configured" },
             new[] { WordServiceStatuses.Up, WordServiceStatuses.Down, WordServiceStatuses.Configured });
         Assert.Equal(

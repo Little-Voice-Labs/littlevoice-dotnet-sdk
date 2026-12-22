@@ -44,6 +44,7 @@ var explanation = await lv.ExplainAsync(e.Audio, e.Prompt, e.KeyTerms);
 var heard = await lv.PhonemesAsync("ship.wav");        // heard.HeardIpa "ʃɪp ɹɛd", each sound with times
 var text = await lv.TranscribeAsync("reading.webm");   // text.Text, the words heard
 var ipa = await lv.G2PAsync("ship red");               // ipa.ExpectedIpa, what the scorer compares against
+var warm = await lv.WarmupAsync();                     // warm.Status "warming"; call when a user is about to record
 ```
 
 `Samples.Word`, `Samples.Reading` and `Samples.Explanation` are bundled recordings so you can try every call
@@ -83,6 +84,7 @@ want to pass it.
 | `PhonemesAsync(audio)`, `TranscribeAsync(audio)` | `fileName:` only. |
 | `G2PAsync(text)` | — |
 | `HealthAsync()` | Returns `HealthResult` for 200 and for 503 (`Status` is `loading` or `error`). |
+| `WarmupAsync()` | `POST /v1/warmup?source=sdk`. Starts the word model (used by read, transcribe and explain) so the first of those calls doesn't wait for a cold start. Returns at once; needs no API key and uses no minutes. Call it when a user is about to record. `WarmupResult.Status` is `warming`, `warm` or `skipped`; too many from one address throws `RateLimitException`, and a server with warm-ups off answers 404 (`ApiException`). |
 
 Every method also takes a `CancellationToken`. `ScoreAsync`'s `scores`, `passScore` and `allowedErrors` come
 after `cancellationToken`, so pass them by name.
@@ -194,6 +196,7 @@ Compare them with these constants (and treat anything else as unknown):
 | `PhoneErrorTypes` | `PhoneError.Type`: `Substitution`, `Deletion`, `Insertion` |
 | `AlignmentOpTypes` | `AlignmentOp.Type`: `Match` plus the three above |
 | `HealthStatuses`, `WordServiceStatuses` | `HealthResult.Status` and `HealthResult.WordService` |
+| `WarmupStatuses` | `WarmupResult.Status`: `Warming`, `Warm`, `Skipped` |
 | `ErrorCodes` | `ApiException.Code`, e.g. `NoSpeech`, `AudioTooLong`, `WordServiceUnavailable` |
 
 ```csharp

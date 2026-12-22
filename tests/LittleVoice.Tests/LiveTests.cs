@@ -53,6 +53,14 @@ public class LiveTests
     }
 
     [LiveFact]
+    public async Task Warmup()
+    {
+        using var lv = Client();
+        var w = await lv.WarmupAsync();
+        Assert.Contains(w.Status, new[] { "warming", "warm", "skipped" });
+    }
+
+    [LiveFact]
     public async Task Phonemes()
     {
         using var lv = Client();

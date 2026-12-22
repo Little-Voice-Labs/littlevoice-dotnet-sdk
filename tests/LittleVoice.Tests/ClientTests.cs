@@ -716,6 +716,63 @@ public class ModelTests
     }
 
     [Fact]
+    public async Task WarmupPostsWithSourceSdk()
+    {
+        using var t = new TestClient();
+        t.Handler.RespondJson(202, """{"status": "warming"}""");
+
+        var w = await t.Client.WarmupAsync();
+
+        var req = Assert.Single(t.Handler.Requests);
+        Assert.Equal(HttpMethod.Post, req.Method);
+        Assert.Equal("/v1/warmup", req.Uri.AbsolutePath);
+        Assert.Equal("?source=sdk", req.Uri.Query);
+        Assert.Equal("http://lv.test/v1/warmup?source=sdk", req.Uri.ToString());
+        Assert.Null(req.ContentType); // no body
+        Assert.Equal(WarmupStatuses.Warming, w.Status);
+        Assert.Equal("warming", w.Raw.GetProperty("status").GetString());
+    }
+
+    [Theory]
+    [InlineData("warm")]
+    [InlineData("skipped")]
+    public async Task WarmupParsesStatus(string status)
+    {
+        using var t = new TestClient(o => o.ApiKey = "   ");
+        t.Handler.RespondJson(202, $$"""{"status": "{{status}}"}""");
+
+        var w = await t.Client.WarmupAsync();
+
+        Assert.Equal(status, w.Status);
+        Assert.Null(Assert.Single(t.Handler.Requests).Headers.Authorization); // works without a key
+    }
+
+    [Fact]
+    public async Task Warmup429IsRateLimit()
+    {
+        using var t = new TestClient(o => o.MaxRetries = 0);
+        t.Handler.RespondJson(429, """{"error": {"code": "rate_limited", "message": "Too many warm-ups from this address. Try again later."}}""", retryAfter: "30");
+
+        var e = await Assert.ThrowsAsync<RateLimitException>(() => t.Client.WarmupAsync());
+
+        Assert.Equal(429, e.StatusCode);
+        Assert.Equal(ErrorCodes.RateLimited, e.Code);
+        Assert.Equal(TimeSpan.FromSeconds(30), e.RetryAfter);
+    }
+
+    [Fact]
+    public async Task Warmup404IsApiException()
+    {
+        using var t = new TestClient();
+        t.Handler.RespondJson(404, """{"detail": "Not Found"}""");
+
+        var e = await Assert.ThrowsAsync<ApiException>(() => t.Client.WarmupAsync());
+
+        Assert.Equal(404, e.StatusCode);
+        Assert.Single(t.Handler.Requests);
+    }
+
+    [Fact]
     public async Task HealthNonJson503IsAnError()
     {
         using var t = new TestClient(o => o.MaxRetries = 0);

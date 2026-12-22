@@ -75,6 +75,13 @@ namespace LittleVoice
         public string WordService { get; init; } = "";
     }
 
+    /// <summary>Result of <see cref="LittleVoiceClient.WarmupAsync"/> (HTTP 202). No usage block: the endpoint is keyless.</summary>
+    public sealed class WarmupResult : LittleVoiceResult
+    {
+        /// <summary><c>warming</c>, <c>warm</c> or <c>skipped</c>: see <see cref="WarmupStatuses"/>.</summary>
+        public string Status { get; init; } = "";
+    }
+
     /// <summary>One IPA symbol with its time span in seconds.</summary>
     public sealed class PhonemeSymbol
     {

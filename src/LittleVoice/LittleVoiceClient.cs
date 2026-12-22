@@ -100,7 +100,7 @@ namespace LittleVoice
         /// </summary>
         public string? ApiKey => _apiKey;
 
-        // ---- health / g2p ------------------------------------------------------------------
+        // ---- health / warmup / g2p ---------------------------------------------------------
 
         /// <summary>
         /// <c>GET /healthz</c>. Returns the body for 200 and for 503 (model loading or failed to load);
@@ -111,6 +111,23 @@ namespace LittleVoice
         {
             var url = Url("/healthz");
             return SendAsync<HealthResult>(() => new HttpRequestMessage(HttpMethod.Get, url), true, cancellationToken);
+        }
+
+        /// <summary>
+        /// <c>POST /v1/warmup?source=sdk</c>. Starts the word model (used by read, transcribe and explain) so
+        /// the first of those calls doesn't wait for a cold start. Returns at once; needs no API key and uses
+        /// no minutes. Call it when a user is about to record.
+        /// </summary>
+        /// <remarks>
+        /// <see cref="WarmupResult.Status"/> is <c>warming</c>, <c>warm</c> or <c>skipped</c> (see
+        /// <see cref="WarmupStatuses"/>). Too many warm-ups from one address throw <see cref="RateLimitException"/>
+        /// (retried like any other call); a server with warm-ups turned off throws <see cref="ApiException"/> (404).
+        /// </remarks>
+        /// <param name="cancellationToken">Cancels the call.</param>
+        public Task<WarmupResult> WarmupAsync(CancellationToken cancellationToken = default)
+        {
+            var url = Url("/v1/warmup?source=sdk");
+            return SendAsync<WarmupResult>(() => new HttpRequestMessage(HttpMethod.Post, url), false, cancellationToken);
         }
 
         /// <summary><c>GET /v1/g2p</c>: the expected IPA for some text, in the form the scorer compares.</summary>
