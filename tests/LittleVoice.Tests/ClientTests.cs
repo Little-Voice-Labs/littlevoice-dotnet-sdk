@@ -748,16 +748,34 @@ public class ModelTests
     }
 
     [Fact]
-    public async Task Warmup429IsRateLimit()
+    public async Task Warmup429IsRateLimitAndNotRetried()
     {
-        using var t = new TestClient(o => o.MaxRetries = 0);
-        t.Handler.RespondJson(429, """{"error": {"code": "rate_limited", "message": "Too many warm-ups from this address. Try again later."}}""", retryAfter: "30");
+        using var t = new TestClient();
+        for (var i = 0; i < 3; i++)
+        {
+            t.Handler.RespondJson(429, """{"error": {"code": "rate_limited", "message": "Too many warm-ups from this address. Try again later."}}""", retryAfter: "3600");
+        }
 
         var e = await Assert.ThrowsAsync<RateLimitException>(() => t.Client.WarmupAsync());
 
         Assert.Equal(429, e.StatusCode);
         Assert.Equal(ErrorCodes.RateLimited, e.Code);
-        Assert.Equal(TimeSpan.FromSeconds(30), e.RetryAfter);
+        Assert.Equal(TimeSpan.FromSeconds(3600), e.RetryAfter);
+        Assert.Single(t.Handler.Requests);
+        Assert.Empty(t.Delays);
+    }
+
+    [Fact]
+    public async Task WarmupStillRetries503()
+    {
+        using var t = new TestClient();
+        t.Handler.RespondJson(503, Bodies.Error("model_not_loaded", "Loading."))
+            .RespondJson(202, """{"status": "warm"}""");
+
+        var w = await t.Client.WarmupAsync();
+
+        Assert.Equal(WarmupStatuses.Warm, w.Status);
+        Assert.Equal(2, t.Handler.Requests.Count);
     }
 
     [Fact]

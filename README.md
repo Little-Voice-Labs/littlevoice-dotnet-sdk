@@ -84,7 +84,7 @@ want to pass it.
 | `PhonemesAsync(audio)`, `TranscribeAsync(audio)` | `fileName:` only. |
 | `G2PAsync(text)` | — |
 | `HealthAsync()` | Returns `HealthResult` for 200 and for 503 (`Status` is `loading` or `error`). |
-| `WarmupAsync()` | `POST /v1/warmup?source=sdk`. Starts the word model (used by read, transcribe and explain) so the first of those calls doesn't wait for a cold start. Returns at once; needs no API key and uses no minutes. Call it when a user is about to record. `WarmupResult.Status` is `warming`, `warm` or `skipped`; too many from one address throws `RateLimitException`, and a server with warm-ups off answers 404 (`ApiException`). |
+| `WarmupAsync()` | `POST /v1/warmup?source=sdk`. Starts the word model (used by read, transcribe and explain) so the first of those calls doesn't wait for a cold start. Returns at once; needs no API key and uses no minutes. Call it when a user is about to record. `WarmupResult.Status` is `warming`, `warm` or `skipped`; too many from one address throws `RateLimitException` at once (not retried), and a server with warm-ups off answers 404 (`ApiException`). |
 
 Every method also takes a `CancellationToken`. `ScoreAsync`'s `scores`, `passScore` and `allowedErrors` come
 after `cancellationToken`, so pass them by name.

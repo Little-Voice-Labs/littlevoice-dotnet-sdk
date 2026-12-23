@@ -121,13 +121,14 @@ namespace LittleVoice
         /// <remarks>
         /// <see cref="WarmupResult.Status"/> is <c>warming</c>, <c>warm</c> or <c>skipped</c> (see
         /// <see cref="WarmupStatuses"/>). Too many warm-ups from one address throw <see cref="RateLimitException"/>
-        /// (retried like any other call); a server with warm-ups turned off throws <see cref="ApiException"/> (404).
+        /// at once, without retrying (the server can ask to wait up to an hour); a server with warm-ups turned off throws <see cref="ApiException"/> (404).
         /// </remarks>
         /// <param name="cancellationToken">Cancels the call.</param>
         public Task<WarmupResult> WarmupAsync(CancellationToken cancellationToken = default)
         {
             var url = Url("/v1/warmup?source=sdk");
-            return SendAsync<WarmupResult>(() => new HttpRequestMessage(HttpMethod.Post, url), false, cancellationToken);
+            return SendAsync<WarmupResult>(() => new HttpRequestMessage(HttpMethod.Post, url), false, cancellationToken,
+                retry429: false);
         }
 
         /// <summary><c>GET /v1/g2p</c>: the expected IPA for some text, in the form the scorer compares.</summary>
@@ -667,7 +668,7 @@ namespace LittleVoice
         }
 
         private async Task<T> SendAsync<T>(Func<HttpRequestMessage> build, bool acceptServiceUnavailable,
-            CancellationToken ct) where T : LittleVoiceResult
+            CancellationToken ct, bool retry429 = true) where T : LittleVoiceResult
         {
             ThrowIfDisposed();
             for (var attempt = 0; ; attempt++)
@@ -678,7 +679,7 @@ namespace LittleVoice
                 {
                     return result;
                 }
-                if (!retryable || attempt >= _maxRetries)
+                if (!retryable || attempt >= _maxRetries || (!retry429 && failure is ApiException { StatusCode: 429 }))
                 {
                     throw failure!;
                 }
