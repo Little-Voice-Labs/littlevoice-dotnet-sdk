@@ -656,7 +656,7 @@ public class ModelTests
     {
         using var t = new TestClient();
         t.Handler.RespondJson(200, """
-        {"passage_words": 4, "attempted_words": 4, "correct_words": 2, "possible_misread_words": 1,
+        {"passage": "The cat sat down.", "passage_words": 4, "attempted_words": 4, "correct_words": 2, "possible_misread_words": 1,
          "accuracy": 0.5, "words_correct_per_minute": 40.1, "reading_seconds": 3.0,
          "words": [
            {"index": 0, "word": "The", "result": "correct", "score": 90, "start": 0.1, "end": 0.3},
@@ -673,6 +673,7 @@ public class ModelTests
 
         var r = await t.Client.ReadAsync(Bodies.Audio, "The cat sat down");
 
+        Assert.Equal("The cat sat down.", r.Passage);
         Assert.Equal(40.1, r.WordsCorrectPerMinute);
         Assert.Equal("possible_misread", r.Words[1].Result);
         Assert.Equal("t", r.Words[1].SoundedLike!["k"]);

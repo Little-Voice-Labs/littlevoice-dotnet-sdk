@@ -154,6 +154,7 @@ public class LiveTests
     {
         using var lv = Client();
         var r = await lv.ReadAsync(Samples.Reading.Audio, Samples.Reading.Passage, fileName: Samples.Reading.FileName);
+        Assert.Equal(Samples.Reading.Passage, r.Passage);
         Assert.Equal(r.PassageWords, r.Words.Count);
         var mat = Assert.Single(r.Words, w => w.Result == ReadWordResults.Substitution);
         Assert.Equal("mat", mat.Word.Trim('.').ToLowerInvariant());

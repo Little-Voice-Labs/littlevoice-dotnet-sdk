@@ -34,7 +34,7 @@ var score = await lv.ScoreAsync("ship.wav", "ship red", scores: true);
 
 // A passage reading
 var reading = await lv.ReadAsync(Samples.Reading.Audio, Samples.Reading.Passage);
-// reading.Accuracy 0.95, WordsCorrectPerMinute; the word "mat" → Result "substitution", Said "hat"
+// reading.Passage (as sent), Accuracy 0.95, WordsCorrectPerMinute; the word "mat" → Result "substitution", Said "hat"
 
 // A child explaining their thinking (features, not scores)
 var e = Samples.Explanation;

@@ -382,6 +382,9 @@ namespace LittleVoice
         /// <summary>Server version.</summary>
         public string LittlevoiceVersion { get; init; } = "";
 
+        /// <summary>The passage as sent, punctuation included. <see cref="Words"/> has one entry per word of it, in order.</summary>
+        public string Passage { get; init; } = "";
+
         /// <summary>Words in the passage.</summary>
         public int PassageWords { get; init; }
 
