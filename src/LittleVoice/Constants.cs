@@ -124,6 +124,21 @@ namespace LittleVoice
         public const string Skipped = "skipped";
     }
 
+    /// <summary>Values of <see cref="Purchase.Status"/>.</summary>
+    public static class PurchaseStatuses
+    {
+        /// <summary>Checkout started; not paid yet.</summary>
+        public const string Open = "open";
+        /// <summary>Paid by bank transfer that hasn't cleared yet; the minutes are added when it does.</summary>
+        public const string PaymentPending = "payment_pending";
+        /// <summary>Paid; the minutes have been added.</summary>
+        public const string Paid = "paid";
+        /// <summary>The payment failed.</summary>
+        public const string Failed = "failed";
+        /// <summary>The checkout ran out of time without being paid.</summary>
+        public const string Expired = "expired";
+    }
+
     /// <summary>Values of <see cref="HealthResult.WordService"/>: whether reading and transcription are available.</summary>
     public static class WordServiceStatuses
     {
@@ -168,6 +183,16 @@ namespace LittleVoice
         public const string ServiceUnavailable = "service_unavailable";
         /// <summary>503: the phonetic model hasn't finished loading. Retried automatically.</summary>
         public const string ModelNotLoaded = "model_not_loaded";
+        /// <summary>422: a checkout needs exactly one of a pack code or an offer id.</summary>
+        public const string InvalidRequest = "invalid_request";
+        /// <summary>404: no pack with that code is on sale.</summary>
+        public const string UnknownPack = "unknown_pack";
+        /// <summary>404: no open custom offer with that id on this account.</summary>
+        public const string UnknownOffer = "unknown_offer";
+        /// <summary>503: buying minutes isn't open, or the payment provider failed. Checkout is never retried.</summary>
+        public const string BillingUnavailable = "billing_unavailable";
+        /// <summary>503: prices can't be loaded right now. Retried automatically.</summary>
+        public const string PricingUnavailable = "pricing_unavailable";
         /// <summary>404: no such endpoint.</summary>
         public const string NotFound = "not_found";
         /// <summary>Any other HTTP error, including responses with no Little Voice error body (e.g. a proxy page).</summary>

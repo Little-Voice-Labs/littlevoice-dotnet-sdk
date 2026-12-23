@@ -721,4 +721,197 @@ namespace LittleVoice
         /// <summary>Usage report (keyed calls).</summary>
         public Usage? Usage { get; init; }
     }
+
+    // ---- billing ------------------------------------------------------------------------------
+    //
+    // Money and rates are decimal strings exactly as the server sends them ("10.00", "0.045"): parse
+    // them with decimal.Parse(value, CultureInfo.InvariantCulture) if you need numbers, never double.
+    // Dates and times are ISO 8601 strings, as for Usage.NextExpiry.
+
+    /// <summary>How calls are billed: by the second, with a minimum and a rounding step.</summary>
+    public sealed class PricingBilling
+    {
+        /// <summary>The billing unit, <c>second</c>.</summary>
+        public string Unit { get; init; } = "";
+
+        /// <summary>The fewest seconds a call is billed for.</summary>
+        public int MinimumSeconds { get; init; }
+
+        /// <summary>Each call's length is rounded up to a multiple of this many seconds.</summary>
+        public int RoundUpToSeconds { get; init; }
+    }
+
+    /// <summary>One pack of prepaid minutes on sale.</summary>
+    public sealed class PricePack
+    {
+        /// <summary>Pack code, e.g. <c>starter</c>: pass it to <see cref="LittleVoiceClient.CheckoutAsync"/>.</summary>
+        public string Code { get; init; } = "";
+
+        /// <summary>Display name, e.g. <c>Starter</c>.</summary>
+        public string Name { get; init; } = "";
+
+        /// <summary>Minutes in the pack.</summary>
+        public int Minutes { get; init; }
+
+        /// <summary>Price in cents.</summary>
+        public int PriceCents { get; init; }
+
+        /// <summary>Price in US dollars, a decimal string, e.g. <c>10.00</c>.</summary>
+        public string PriceUsd { get; init; } = "";
+
+        /// <summary>Cents per minute, a decimal string, e.g. <c>4.5</c>.</summary>
+        public string RateCentsPerMinute { get; init; } = "";
+
+        /// <summary>US dollars per minute, a decimal string, e.g. <c>0.045</c>.</summary>
+        public string RateUsdPerMinute { get; init; } = "";
+    }
+
+    /// <summary>When bought minutes expire.</summary>
+    public sealed class PricingExpiry
+    {
+        /// <summary>Minutes expire this many months after they are added.</summary>
+        public int Months { get; init; }
+
+        /// <summary>Whether the free minutes expire the same way.</summary>
+        public bool AppliesToFreeMinutes { get; init; }
+    }
+
+    /// <summary>Result of <see cref="LittleVoiceClient.PricingAsync"/>. No usage block: the endpoint is public.</summary>
+    public sealed class PricingResult : LittleVoiceResult
+    {
+        /// <summary>Currency of every price, e.g. <c>usd</c>.</summary>
+        public string Currency { get; init; } = "";
+
+        /// <summary>Version of the price book these prices come from.</summary>
+        public int PriceBookVersion { get; init; }
+
+        /// <summary>Free minutes a new account gets.</summary>
+        public int FreeMinutes { get; init; }
+
+        /// <summary>Whether the free minutes need a card on file.</summary>
+        public bool FreeMinutesNeedCard { get; init; }
+
+        /// <summary>How calls are billed.</summary>
+        public PricingBilling Billing { get; init; } = new();
+
+        /// <summary>The packs on sale, smallest first.</summary>
+        public IReadOnlyList<PricePack> Packs { get; init; } = Array.Empty<PricePack>();
+
+        /// <summary>When minutes expire.</summary>
+        public PricingExpiry Expiry { get; init; } = new();
+
+        /// <summary>Usage report; normally null, as the endpoint needs no key.</summary>
+        public Usage? Usage { get; init; }
+    }
+
+    /// <summary>A private custom offer on your account.</summary>
+    public sealed class Offer
+    {
+        /// <summary>Offer id: pass it to <see cref="LittleVoiceClient.CheckoutAsync"/> as <c>offer</c>.</summary>
+        public string Id { get; init; } = "";
+
+        /// <summary>Display name.</summary>
+        public string Name { get; init; } = "";
+
+        /// <summary>Minutes in the offer.</summary>
+        public int Minutes { get; init; }
+
+        /// <summary>US dollars per minute, a decimal string, e.g. <c>0.035</c>.</summary>
+        public string RateUsdPerMinute { get; init; } = "";
+
+        /// <summary>Price in US dollars, a decimal string, e.g. <c>1750.00</c>.</summary>
+        public string PriceUsd { get; init; } = "";
+
+        /// <summary>Last day it can be bought (YYYY-MM-DD); <c>null</c> when it has no end date.</summary>
+        public string? LastBuyOn { get; init; }
+    }
+
+    /// <summary>Result of <see cref="LittleVoiceClient.OffersAsync"/>.</summary>
+    public sealed class OffersResult : LittleVoiceResult
+    {
+        /// <summary>The offers that can be bought now (often none).</summary>
+        public IReadOnlyList<Offer> Offers { get; init; } = Array.Empty<Offer>();
+
+        /// <summary>Usage report.</summary>
+        public Usage? Usage { get; init; }
+    }
+
+    /// <summary>One purchase (a checkout) and its state.</summary>
+    public sealed class Purchase
+    {
+        /// <summary>The checkout's id.</summary>
+        public string CheckoutId { get; init; } = "";
+
+        /// <summary>The pack bought; <c>null</c> for a custom offer.</summary>
+        public string? PackCode { get; init; }
+
+        /// <summary>The custom offer bought; <c>null</c> for a pack.</summary>
+        public string? OfferId { get; init; }
+
+        /// <summary>Display name of what was bought.</summary>
+        public string Name { get; init; } = "";
+
+        /// <summary>Minutes bought.</summary>
+        public int Minutes { get; init; }
+
+        /// <summary>Price in US dollars, a decimal string.</summary>
+        public string PriceUsd { get; init; } = "";
+
+        /// <summary><c>open</c>, <c>payment_pending</c>, <c>paid</c>, <c>failed</c> or <c>expired</c>: see <see cref="PurchaseStatuses"/>.</summary>
+        public string Status { get; init; } = "";
+
+        /// <summary>When the checkout started (ISO 8601).</summary>
+        public string CreatedAt { get; init; } = "";
+
+        /// <summary>When it was paid (ISO 8601); <c>null</c> until then.</summary>
+        public string? PaidAt { get; init; }
+    }
+
+    /// <summary>Result of <see cref="LittleVoiceClient.PurchasesAsync"/>.</summary>
+    public sealed class PurchasesResult : LittleVoiceResult
+    {
+        /// <summary>Recent purchases, newest first (up to 20).</summary>
+        public IReadOnlyList<Purchase> Purchases { get; init; } = Array.Empty<Purchase>();
+
+        /// <summary>Usage report.</summary>
+        public Usage? Usage { get; init; }
+    }
+
+    /// <summary>What a checkout is for, with the price the server set.</summary>
+    public sealed class CheckoutPurchase
+    {
+        /// <summary>The pack; <c>null</c> for a custom offer.</summary>
+        public string? PackCode { get; init; }
+
+        /// <summary>The custom offer; <c>null</c> for a pack.</summary>
+        public string? OfferId { get; init; }
+
+        /// <summary>Display name.</summary>
+        public string Name { get; init; } = "";
+
+        /// <summary>Minutes to be added once paid.</summary>
+        public int Minutes { get; init; }
+
+        /// <summary>Price in US dollars, a decimal string.</summary>
+        public string PriceUsd { get; init; } = "";
+
+        /// <summary>Version of the price book the price comes from.</summary>
+        public int PriceBookVersion { get; init; }
+    }
+
+    /// <summary>Result of <see cref="LittleVoiceClient.CheckoutAsync"/> (HTTP 201).</summary>
+    public sealed class CheckoutResult : LittleVoiceResult
+    {
+        /// <summary>The checkout's id; it appears as <see cref="Purchase.CheckoutId"/> in <see cref="LittleVoiceClient.PurchasesAsync"/>.</summary>
+        public string CheckoutId { get; init; } = "";
+
+        /// <summary>The payment page: open it in a browser to pay.</summary>
+        public string CheckoutUrl { get; init; } = "";
+
+        /// <summary>What is being bought.</summary>
+        public CheckoutPurchase Purchase { get; init; } = new();
+
+        /// <summary>Usage report, when sent.</summary>
+        public Usage? Usage { get; init; }
+    }
 }

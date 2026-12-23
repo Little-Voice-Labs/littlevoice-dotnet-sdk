@@ -43,6 +43,13 @@ public class ConstantsTests
             new[] { "warming", "warm", "skipped" },
             new[] { WarmupStatuses.Warming, WarmupStatuses.Warm, WarmupStatuses.Skipped });
         Assert.Equal(
+            new[] { "open", "payment_pending", "paid", "failed", "expired" },
+            new[]
+            {
+                PurchaseStatuses.Open, PurchaseStatuses.PaymentPending, PurchaseStatuses.Paid,
+                PurchaseStatuses.Failed, PurchaseStatuses.Expired,
+            });
+        Assert.Equal(
             new[] { "up", "down", "configured" },
             new[] { WordServiceStatuses.Up, WordServiceStatuses.Down, WordServiceStatuses.Configured });
         Assert.Equal(
@@ -50,7 +57,8 @@ public class ConstantsTests
             {
                 "invalid_api_key", "insufficient_minutes", "account_suspended", "rate_limited", "too_many_concurrent",
                 "daily_passage_limit", "audio_too_long", "audio_too_short", "unsupported_format", "no_speech", "bad_ipa",
-                "bad_request", "word_service_unavailable", "service_unavailable", "model_not_loaded", "not_found", "http_error",
+                "bad_request", "word_service_unavailable", "service_unavailable", "model_not_loaded", "invalid_request",
+                "unknown_pack", "unknown_offer", "billing_unavailable", "pricing_unavailable", "not_found", "http_error",
             },
             new[]
             {
@@ -58,7 +66,8 @@ public class ConstantsTests
                 ErrorCodes.TooManyConcurrent, ErrorCodes.DailyPassageLimit, ErrorCodes.AudioTooLong, ErrorCodes.AudioTooShort,
                 ErrorCodes.UnsupportedFormat, ErrorCodes.NoSpeech, ErrorCodes.BadIpa, ErrorCodes.BadRequest,
                 ErrorCodes.WordServiceUnavailable, ErrorCodes.ServiceUnavailable, ErrorCodes.ModelNotLoaded,
-                ErrorCodes.NotFound, ErrorCodes.HttpError,
+                ErrorCodes.InvalidRequest, ErrorCodes.UnknownPack, ErrorCodes.UnknownOffer, ErrorCodes.BillingUnavailable,
+                ErrorCodes.PricingUnavailable, ErrorCodes.NotFound, ErrorCodes.HttpError,
             });
     }
 

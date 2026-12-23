@@ -128,7 +128,7 @@ namespace LittleVoice
         {
             var url = Url("/v1/warmup?source=sdk");
             return SendAsync<WarmupResult>(() => new HttpRequestMessage(HttpMethod.Post, url), false, cancellationToken,
-                retry429: false);
+                RetryMode.No429);
         }
 
         /// <summary><c>GET /v1/g2p</c>: the expected IPA for some text, in the form the scorer compares.</summary>
@@ -142,6 +142,75 @@ namespace LittleVoice
             }
             var url = Url("/v1/g2p?text=" + Uri.EscapeDataString(text));
             return SendAsync<G2PResult>(() => new HttpRequestMessage(HttpMethod.Get, url), false, cancellationToken);
+        }
+
+        // ---- billing -----------------------------------------------------------------------
+
+        /// <summary>
+        /// <c>GET /v1/pricing</c>. Public prices: the packs on sale, their rates and the free minutes. Needs no API key.
+        /// </summary>
+        /// <remarks>Throws <see cref="ApiException"/> with <see cref="ErrorCodes.PricingUnavailable"/> (503, retried) when prices can't be loaded.</remarks>
+        /// <param name="cancellationToken">Cancels the call.</param>
+        public Task<PricingResult> PricingAsync(CancellationToken cancellationToken = default)
+        {
+            var url = Url("/v1/pricing");
+            return SendAsync<PricingResult>(() => new HttpRequestMessage(HttpMethod.Get, url), false, cancellationToken);
+        }
+
+        /// <summary><c>GET /v1/offers</c>. Your account's private custom offers that can be bought now.</summary>
+        /// <param name="cancellationToken">Cancels the call.</param>
+        public Task<OffersResult> OffersAsync(CancellationToken cancellationToken = default)
+        {
+            var url = Url("/v1/offers");
+            return SendAsync<OffersResult>(() => new HttpRequestMessage(HttpMethod.Get, url), false, cancellationToken);
+        }
+
+        /// <summary><c>GET /v1/purchases</c>. Your recent purchases, newest first, and their state.</summary>
+        /// <remarks>Up to 20. <see cref="Purchase.Status"/> is one of <see cref="PurchaseStatuses"/>.</remarks>
+        /// <param name="cancellationToken">Cancels the call.</param>
+        public Task<PurchasesResult> PurchasesAsync(CancellationToken cancellationToken = default)
+        {
+            var url = Url("/v1/purchases");
+            return SendAsync<PurchasesResult>(() => new HttpRequestMessage(HttpMethod.Get, url), false, cancellationToken);
+        }
+
+        /// <summary>
+        /// <c>POST /v1/checkout</c>. Starts a checkout for one pack (a code from <see cref="PricingAsync"/>) or one of
+        /// your custom offers (an id from <see cref="OffersAsync"/>). Open <see cref="CheckoutResult.CheckoutUrl"/> in a
+        /// browser to pay; the minutes are added once payment clears (see <see cref="PurchasesAsync"/>). Never retried,
+        /// so a failure can't open a second checkout.
+        /// </summary>
+        /// <remarks>
+        /// Errors: <see cref="ErrorCodes.UnknownPack"/> / <see cref="ErrorCodes.UnknownOffer"/> (404),
+        /// <see cref="ErrorCodes.InvalidRequest"/> (422) and <see cref="ErrorCodes.BillingUnavailable"/> (503, buying
+        /// isn't open or the payment provider failed), all as <see cref="ApiException"/>.
+        /// </remarks>
+        /// <param name="pack">A pack code from <see cref="PricingResult.Packs"/>, e.g. <c>starter</c>. Give this or <paramref name="offer"/>, not both.</param>
+        /// <param name="offer">An offer id from <see cref="OffersResult.Offers"/>. Give this or <paramref name="pack"/>, not both.</param>
+        /// <param name="cancellationToken">Cancels the call.</param>
+        public Task<CheckoutResult> CheckoutAsync(string? pack = null, string? offer = null, CancellationToken cancellationToken = default)
+        {
+            // Validate before sending anything: exactly one, and not blank.
+            if (pack is not null && string.IsNullOrWhiteSpace(pack))
+            {
+                throw new ArgumentException("pack must not be blank.", nameof(pack));
+            }
+            if (offer is not null && string.IsNullOrWhiteSpace(offer))
+            {
+                throw new ArgumentException("offer must not be blank.", nameof(offer));
+            }
+            if ((pack is null) == (offer is null))
+            {
+                throw new ArgumentException("Give exactly one of pack or offer.", pack is null ? nameof(pack) : nameof(offer));
+            }
+            var body = JsonSerializer.Serialize(pack is not null
+                ? new Dictionary<string, string> { ["pack"] = pack }
+                : new Dictionary<string, string> { ["offer"] = offer! });
+            var url = Url("/v1/checkout");
+            return SendAsync<CheckoutResult>(() => new HttpRequestMessage(HttpMethod.Post, url)
+            {
+                Content = new StringContent(body, Encoding.UTF8, "application/json"),
+            }, false, cancellationToken, RetryMode.None);
         }
 
         // ---- audio inputs ------------------------------------------------------------------
@@ -667,8 +736,19 @@ namespace LittleVoice
             }, false, ct).ConfigureAwait(false);
         }
 
+        /// <summary>Which failures SendAsync retries.</summary>
+        internal enum RetryMode
+        {
+            /// <summary>Every retryable failure (the default).</summary>
+            All,
+            /// <summary>Everything but a 429 (warmup: the server may ask to wait an hour).</summary>
+            No429,
+            /// <summary>Nothing (checkout: a retry could open a second payment session).</summary>
+            None,
+        }
+
         private async Task<T> SendAsync<T>(Func<HttpRequestMessage> build, bool acceptServiceUnavailable,
-            CancellationToken ct, bool retry429 = true) where T : LittleVoiceResult
+            CancellationToken ct, RetryMode retry = RetryMode.All) where T : LittleVoiceResult
         {
             ThrowIfDisposed();
             for (var attempt = 0; ; attempt++)
@@ -679,7 +759,8 @@ namespace LittleVoice
                 {
                     return result;
                 }
-                if (!retryable || attempt >= _maxRetries || (!retry429 && failure is ApiException { StatusCode: 429 }))
+                if (!retryable || attempt >= _maxRetries || retry == RetryMode.None
+                    || (retry == RetryMode.No429 && failure is ApiException { StatusCode: 429 }))
                 {
                     throw failure!;
                 }

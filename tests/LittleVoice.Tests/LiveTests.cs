@@ -27,6 +27,37 @@ public sealed class LiveReadFactAttribute : FactAttribute
     }
 }
 
+/// <summary>
+/// Runs only when LITTLEVOICE_LIVE_BASE_URL is set and LITTLEVOICE_LIVE_CHECKOUT=1. Expects the server to refuse
+/// checkout with billing_unavailable (it refuses before creating anything); once buying is open, this would start a
+/// real checkout session, so it is opt-in.
+/// </summary>
+public sealed class LiveCheckoutFactAttribute : FactAttribute
+{
+    public LiveCheckoutFactAttribute()
+    {
+        if (string.IsNullOrWhiteSpace(Environment.GetEnvironmentVariable("LITTLEVOICE_LIVE_BASE_URL"))
+            || Environment.GetEnvironmentVariable("LITTLEVOICE_LIVE_CHECKOUT") != "1")
+        {
+            Skip = "Set LITTLEVOICE_LIVE_BASE_URL and LITTLEVOICE_LIVE_CHECKOUT=1 to run the live checkout refusal test.";
+        }
+    }
+}
+
+/// <summary>Counts the requests that reach the network.</summary>
+internal sealed class CountingHandler : DelegatingHandler
+{
+    public CountingHandler() : base(new HttpClientHandler()) { }
+
+    public int Count;
+
+    protected override Task<HttpResponseMessage> SendAsync(HttpRequestMessage request, CancellationToken cancellationToken)
+    {
+        Interlocked.Increment(ref Count);
+        return base.SendAsync(request, cancellationToken);
+    }
+}
+
 public class LiveTests
 {
     // The bundled samples by default; LITTLEVOICE_LIVE_CLIP (with LITTLEVOICE_LIVE_TEXT) overrides the word clip.
@@ -151,5 +182,62 @@ public class LiveTests
         var r = await lv.TranscribeAsync(Samples.Reading.Audio);
         Assert.Contains("sunny day", r.Text, StringComparison.OrdinalIgnoreCase);
         Assert.NotEmpty(r.Chunks);
+    }
+
+    [LiveFact]
+    public async Task PricingWithoutAKey()
+    {
+        using var lv = new LittleVoiceClient(new LittleVoiceClientOptions
+        {
+            BaseUrl = Environment.GetEnvironmentVariable("LITTLEVOICE_LIVE_BASE_URL"),
+            ApiKey = "", // blank: no key, even if LITTLEVOICE_API_KEY is set
+        });
+        Assert.Null(lv.ApiKey);
+        var p = await lv.PricingAsync();
+        Assert.Equal("usd", p.Currency);
+        Assert.NotEmpty(p.Packs);
+        Assert.All(p.Packs, pack =>
+        {
+            Assert.False(string.IsNullOrEmpty(pack.Code));
+            Assert.True(pack.Minutes > 0 && pack.PriceCents > 0);
+            Assert.True(decimal.Parse(pack.RateUsdPerMinute, System.Globalization.CultureInfo.InvariantCulture) > 0);
+        });
+        Assert.Equal("second", p.Billing.Unit);
+        Assert.True(p.Expiry.Months > 0);
+    }
+
+    [LiveFact]
+    public async Task Offers()
+    {
+        using var lv = Client();
+        var r = await lv.OffersAsync();
+        Assert.NotNull(r.Offers);
+        Assert.All(r.Offers, o => Assert.False(string.IsNullOrEmpty(o.Id)));
+    }
+
+    [LiveFact]
+    public async Task Purchases()
+    {
+        using var lv = Client();
+        var r = await lv.PurchasesAsync();
+        Assert.True(r.Purchases.Count <= 20);
+        Assert.All(r.Purchases, p => Assert.False(string.IsNullOrEmpty(p.Status)));
+    }
+
+    [LiveCheckoutFact]
+    public async Task CheckoutIsRefusedWhileBillingIsClosed()
+    {
+        var counter = new CountingHandler();
+        using var http = new HttpClient(counter) { Timeout = Timeout.InfiniteTimeSpan };
+        using var lv = new LittleVoiceClient(new LittleVoiceClientOptions
+        {
+            BaseUrl = Environment.GetEnvironmentVariable("LITTLEVOICE_LIVE_BASE_URL"),
+            ApiKey = Environment.GetEnvironmentVariable("LITTLEVOICE_LIVE_API_KEY"),
+            HttpClient = http,
+        });
+        var e = await Assert.ThrowsAsync<ApiException>(() => lv.CheckoutAsync(pack: "starter"));
+        Assert.Equal(503, e.StatusCode);
+        Assert.Equal(ErrorCodes.BillingUnavailable, e.Code);
+        Assert.Equal(1, counter.Count);
     }
 }

@@ -16,6 +16,8 @@ public sealed class CapturedRequest
     /// <summary>Every text field in the order sent, repeats included.</summary>
     public List<KeyValuePair<string, string>> FieldList { get; } = new();
     public Dictionary<string, (string? FileName, string? ContentType, byte[] Bytes)> Files { get; } = new();
+    /// <summary>The body text of a non-multipart request (e.g. JSON); null when there is no body.</summary>
+    public string? Body { get; set; }
 }
 
 /// <summary>Replays queued responses and records every request. No network.</summary>
@@ -91,6 +93,10 @@ public sealed class FakeHandler : HttpMessageHandler
                     captured.FieldList.Add(new(name, value));
                 }
             }
+        }
+        else if (request.Content is not null)
+        {
+            captured.Body = await request.Content.ReadAsStringAsync(cancellationToken);
         }
         Requests.Add(captured);
         if (_responses.Count == 0)

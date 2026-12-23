@@ -45,6 +45,12 @@ var heard = await lv.PhonemesAsync("ship.wav");        // heard.HeardIpa "ʃɪp 
 var text = await lv.TranscribeAsync("reading.webm");   // text.Text, the words heard
 var ipa = await lv.G2PAsync("ship red");               // ipa.ExpectedIpa, what the scorer compares against
 var warm = await lv.WarmupAsync();                     // warm.Status "warming"; call when a user is about to record
+
+// Buying minutes
+var prices = await lv.PricingAsync();                  // prices.Packs: Code "starter", Minutes 200, PriceUsd "10.00"
+var offers = await lv.OffersAsync();                   // your private custom offers, if any
+var checkout = await lv.CheckoutAsync(pack: "starter"); // open checkout.CheckoutUrl in a browser to pay
+var bought = await lv.PurchasesAsync();                // bought.Purchases[0].Status "paid" once payment clears
 ```
 
 `Samples.Word`, `Samples.Reading` and `Samples.Explanation` are bundled recordings so you can try every call
@@ -85,6 +91,10 @@ want to pass it.
 | `G2PAsync(text)` | — |
 | `HealthAsync()` | Returns `HealthResult` for 200 and for 503 (`Status` is `loading` or `error`). |
 | `WarmupAsync()` | `POST /v1/warmup?source=sdk`. Starts the word model (used by read, transcribe and explain) so the first of those calls doesn't wait for a cold start. Returns at once; needs no API key and uses no minutes. Call it when a user is about to record. `WarmupResult.Status` is `warming`, `warm` or `skipped`; too many from one address throws `RateLimitException` at once (not retried), and a server with warm-ups off answers 404 (`ApiException`). |
+| `PricingAsync()` | `GET /v1/pricing`. Public prices: the packs on sale, their rates and the free minutes. Needs no API key. `PricingResult`: `Currency`, `PriceBookVersion`, `FreeMinutes`, `FreeMinutesNeedCard`, `Billing` (`Unit`, `MinimumSeconds`, `RoundUpToSeconds`), `Packs` (`Code`, `Name`, `Minutes`, `PriceCents`, `PriceUsd`, `RateCentsPerMinute`, `RateUsdPerMinute`), `Expiry` (`Months`, `AppliesToFreeMinutes`). 503 `pricing_unavailable` is retried. |
+| `OffersAsync()` | `GET /v1/offers`. Your account's private custom offers that can be bought now: `Offers` (`Id`, `Name`, `Minutes`, `RateUsdPerMinute`, `PriceUsd`, `LastBuyOn` or `null`) and `Usage`. |
+| `PurchasesAsync()` | `GET /v1/purchases`. Your recent purchases, newest first (up to 20), and their state: `Purchases` (`CheckoutId`, `PackCode` or `OfferId`, `Name`, `Minutes`, `PriceUsd`, `Status` — see `PurchaseStatuses` —, `CreatedAt`, `PaidAt` or `null`) and `Usage`. |
+| `CheckoutAsync(pack: ...)` or `CheckoutAsync(offer: ...)` | `POST /v1/checkout`. Starts a checkout for one pack (a code from `PricingAsync`) or one of your custom offers (an id from `OffersAsync`). Give exactly one, not blank, or it throws `ArgumentException` before sending. Open `CheckoutUrl` in a browser to pay; the minutes are added once payment clears (bank transfers show as `payment_pending` in `PurchasesAsync` until then). Returns `CheckoutId`, `CheckoutUrl`, `Purchase` (`PackCode`, `OfferId`, `Name`, `Minutes`, `PriceUsd`, `PriceBookVersion`). Never retried, so a failure can't open a second checkout. Errors (`ApiException`): 404 `unknown_pack` / `unknown_offer`, 422 `invalid_request`, 503 `billing_unavailable` (buying isn't open yet, or the payment provider failed). |
 
 Every method also takes a `CancellationToken`. `ScoreAsync`'s `scores`, `passScore` and `allowedErrors` come
 after `cancellationToken`, so pass them by name.
@@ -98,6 +108,10 @@ name and its old name with different values throws `ArgumentException` before an
 `Fillers`, `SelfCorrections` (`repeat` or `restart`), `KeyTerms` (whether and when each was said),
 `LowConfidenceWords` and `Flags`. Indexes such as `Pause.AfterWord` point into `Words`. These describe how
 the child spoke, not whether the explanation is right.
+
+Prices and rates in the billing results (`PriceUsd`, `RateUsdPerMinute`, `RateCentsPerMinute`) are decimal
+strings exactly as the server sends them (`"10.00"`, `"0.045"`); parse them with
+`decimal.Parse(value, CultureInfo.InvariantCulture)` if you need numbers. Dates are ISO 8601 strings.
 
 ### Results and usage
 
@@ -154,7 +168,8 @@ never retried; send the account holder to `BuyUrl`.
 
 The SDK also retries connection errors, timeouts and HTTP 408, 502, 503 and 504, waiting
 `min(0.5 × 2^attempt, 8)` seconds with ±25% jitter unless the server sent `Retry-After`. Other 4xx and 500
-are not retried. Failed calls are never billed, so retries are safe. Audio is buffered once and re-sent on
+are not retried. `CheckoutAsync` is the exception: it is never retried, for any error, so a failure can't
+open a second checkout. Failed calls are never billed, so retries are safe. Audio is buffered once and re-sent on
 each attempt.
 
 ```csharp
@@ -197,7 +212,8 @@ Compare them with these constants (and treat anything else as unknown):
 | `AlignmentOpTypes` | `AlignmentOp.Type`: `Match` plus the three above |
 | `HealthStatuses`, `WordServiceStatuses` | `HealthResult.Status` and `HealthResult.WordService` |
 | `WarmupStatuses` | `WarmupResult.Status`: `Warming`, `Warm`, `Skipped` |
-| `ErrorCodes` | `ApiException.Code`, e.g. `NoSpeech`, `AudioTooLong`, `WordServiceUnavailable` |
+| `PurchaseStatuses` | `Purchase.Status`: `Open`, `PaymentPending`, `Paid`, `Failed`, `Expired` |
+| `ErrorCodes` | `ApiException.Code`, e.g. `NoSpeech`, `AudioTooLong`, `WordServiceUnavailable`; for buying: `BillingUnavailable`, `PricingUnavailable`, `UnknownPack`, `UnknownOffer`, `InvalidRequest` |
 
 ```csharp
 foreach (var word in reading.Words.Where(w => w.Result != ReadWordResults.Correct))
@@ -238,5 +254,6 @@ The unit tests never touch the internet: most use a fake `HttpMessageHandler`, a
 local HTTP server on 127.0.0.1. Live smoke tests run only when `LITTLEVOICE_LIVE_BASE_URL` is set (with
 `LITTLEVOICE_LIVE_API_KEY` for the hosted API); they use the bundled samples, and
 `LITTLEVOICE_LIVE_CLIP` / `LITTLEVOICE_LIVE_TEXT` override the word clip. The read, explain and transcribe
-live tests also need `LITTLEVOICE_LIVE_READ=1`. The sample recordings live in
+live tests also need `LITTLEVOICE_LIVE_READ=1`. The live checkout test, which expects the server to refuse
+with `billing_unavailable` while buying isn't open, also needs `LITTLEVOICE_LIVE_CHECKOUT=1`. The sample recordings live in
 [`src/LittleVoice/Samples`](src/LittleVoice/Samples/README.md).
