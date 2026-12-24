@@ -257,3 +257,7 @@ local HTTP server on 127.0.0.1. Live smoke tests run only when `LITTLEVOICE_LIVE
 live tests also need `LITTLEVOICE_LIVE_READ=1`. The live checkout test, which expects the server to refuse
 with `billing_unavailable` while buying isn't open, also needs `LITTLEVOICE_LIVE_CHECKOUT=1`. The sample recordings live in
 [`src/LittleVoice/Samples`](src/LittleVoice/Samples/README.md).
+
+## License
+
+MIT. See [LICENSE](LICENSE).
