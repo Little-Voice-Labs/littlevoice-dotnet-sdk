@@ -12,7 +12,7 @@
 
     <PackageId>LittleVoice</PackageId>
     <Version>0.1.0</Version>
-    <Authors>Little Voice Labs</Authors>
+    <Authors>Little Voice LLC</Authors>
     <Description>.NET client for the Little Voice API: phoneme recognition, pronunciation scoring and passage reading for children's speech.</Description>
     <PackageTags>speech;children;pronunciation;phonemes;reading;littlevoice</PackageTags>
     <PackageProjectUrl>https://littlevoicelabs.com</PackageProjectUrl>
@@ -20,7 +20,7 @@
     <PackageLicenseExpression>MIT</PackageLicenseExpression>
     <RepositoryUrl>https://github.com/Little-Voice-Labs/littlevoice-dotnet-sdk</RepositoryUrl>
     <RepositoryType>git</RepositoryType>
-    <Copyright>Copyright (c) 2026 Little Voice Labs</Copyright>
+    <Copyright>Copyright (c) 2026 Little Voice LLC</Copyright>
   </PropertyGroup>
 
   <ItemGroup>
