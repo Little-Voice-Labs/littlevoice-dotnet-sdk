@@ -821,7 +821,7 @@ namespace LittleVoice
                 }
 
                 var retryAfter = ParseRetryAfter(response);
-                var error = Errors.FromResponse(status, body, retryAfter);
+                var error = Errors.FromResponse(status, body, retryAfter, _apiKey != null);
                 return (null, error, IsRetryable(status, error.Code), retryAfter);
             }
             finally

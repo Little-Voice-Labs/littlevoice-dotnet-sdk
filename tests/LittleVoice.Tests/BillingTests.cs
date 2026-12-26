@@ -178,6 +178,19 @@ public class BillingTests
         Assert.Single(t.Handler.Requests);
     }
 
+    [Fact]
+    public async Task A401WithoutAKeySaysWhereToGetOne()
+    {
+        using var t = new TestClient(o => o.ApiKey = "");
+        t.Handler.RespondJson(401, Bodies.Error("invalid_api_key", "Custom offers need an API key."));
+
+        var e = await Assert.ThrowsAsync<AuthenticationException>(() => t.Client.OffersAsync());
+
+        Assert.StartsWith("Custom offers need an API key.", e.Message);
+        Assert.Contains("LITTLEVOICE_API_KEY", e.Message);
+        Assert.Contains("https://littlevoicelabs.com/signup", e.Message);
+    }
+
     // ---- purchases ----
 
     [Fact]

@@ -162,7 +162,14 @@ namespace LittleVoice
     internal static class Errors
     {
         /// <summary>Maps a non-2xx response to the matching <see cref="ApiException"/> subclass.</summary>
-        public static ApiException FromResponse(int status, string body, TimeSpan? retryAfter)
+        /// <summary>Where to get a key: added to a 401 when the client sent none.</summary>
+        public const string SignupUrl = "https://littlevoicelabs.com/signup";
+
+        public const string NoKeyHint = "No API key was sent: set LittleVoiceClientOptions.ApiKey or LITTLEVOICE_API_KEY. "
+            + "Get a key at " + SignupUrl
+            + " (30 free minutes; sign up with a work email, then create a key on your dashboard).";
+
+        public static ApiException FromResponse(int status, string body, TimeSpan? retryAfter, bool hasKey = true)
         {
             string code = ErrorCodes.HttpError;
             string message;
@@ -196,6 +203,11 @@ namespace LittleVoice
                     snippet = snippet.Substring(0, 200);
                 }
                 message = snippet.Length == 0 ? $"HTTP {status}" : $"HTTP {status}: {snippet}";
+            }
+
+            if (status == 401 && !hasKey)
+            {
+                message = $"{message} {NoKeyHint}";
             }
 
             return status switch
